@@ -2,7 +2,7 @@
 endpoint resolved — over Streamable HTTP, through the real SDK."""
 
 import json
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -324,3 +324,49 @@ class TestOverHttp:
         assert text.startswith('{"items":[{"id":')
         assert "é" in text  # not escaped, as JSON.stringify did not
         assert json.loads(text)["items"][0]["updatedAt"].endswith("Z")
+
+
+TOOL_CALLS = "mcp_tool_duration_seconds_count"
+
+
+def _calls(client: Any, **labels: str) -> float:
+    registry = cast(Any, client._transport).app.state.metrics.registry
+    return float(registry.get_sample_value(TOOL_CALLS, labels) or 0.0)
+
+
+@pytest.mark.usefixtures("pool")
+class TestEveryCallIsTimed:
+    """/api/mcp is one route in the metrics; what was called through it is
+    counted by tool, so the dashboard can say which tool is the slow one."""
+
+    async def test_by_tool_and_how_it_ended(self, client):
+        await sign_in(client, "dev@example.com")
+        await _tool(client, "list_notes", {})
+        await _rpc(client, "tools/call", {"name": "get_note", "arguments": {}})
+
+        assert _calls(client, tool="list_notes", outcome="ok") == 1
+        assert _calls(client, tool="get_note", outcome="refused") == 1
+
+    async def test_a_name_that_is_no_tool_is_one_series(self, client):
+        # The name is the client's to make up; a label is kept for the whole
+        # retention, so whatever it was it counts as "unknown".
+        await sign_in(client, "dev@example.com")
+        for name in ("drop_notes", "drop_notes_2"):
+            result = await _rpc(client, "tools/call", {"name": name, "arguments": {}})
+            assert result["isError"] is True
+
+        assert _calls(client, tool="unknown", outcome="refused") == 2
+        assert _calls(client, tool="drop_notes", outcome="refused") == 0
+
+    async def test_a_crash_is_counted_as_failed(self, client, monkeypatch):
+        async def crashing(*_: Any) -> Any:
+            raise RuntimeError("the disk is on fire")
+
+        monkeypatch.setattr("notes.mcp.server.call_tool", crashing)
+        await sign_in(client, "dev@example.com")
+        result = await _rpc(
+            client, "tools/call", {"name": "list_notes", "arguments": {}}
+        )
+
+        assert result["content"][0]["text"] == "Internal error"
+        assert _calls(client, tool="list_notes", outcome="failed") == 1

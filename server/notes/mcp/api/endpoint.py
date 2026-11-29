@@ -11,6 +11,7 @@ from starlette.types import Receive, Scope, Send
 from notes.auth.api.security import get_caller
 from notes.mcp.server import USER_KEY, OpenVault, build_server
 from notes.mcp.tools import VaultTools
+from notes.shared.api.metrics import Metrics
 from notes.shared.api.middleware import MAX_BODY
 from notes.shared.database import borrowed
 from notes.vault.repositories import SqlNoteRepository
@@ -42,16 +43,18 @@ def vault_opener(pool: asyncpg.Pool) -> OpenVault:
     return open_vault
 
 
-def session_manager(pool: asyncpg.Pool) -> StreamableHTTPSessionManager:
+def session_manager(
+    pool: asyncpg.Pool, metrics: Metrics
+) -> StreamableHTTPSessionManager:
     """One per app, run for the app's lifetime (see main.lifespan).
 
     Stateless — a fresh transport per request, no session ids — and answering
     with an event stream, as the Node transport did by default. The body limit
     matches the rest of the API's: a note created through MCP can carry its
-    images inline too.
+    images inline too. Every tool call is timed into `metrics`.
     """
     return StreamableHTTPSessionManager(
-        app=build_server(vault_opener(pool)),
+        app=build_server(vault_opener(pool), metrics.observe_tool),
         stateless=True,
         json_response=False,
         max_request_body_size=MAX_BODY,

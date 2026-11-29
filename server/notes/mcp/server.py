@@ -9,8 +9,12 @@ request as the Nuxt handler did (`sessionIdGenerator: undefined`). Who is
 calling is resolved by the HTTP gate before the request reaches the SDK and
 left on the request's state, which the SDK hands each handler as
 `ctx.request`.
+
+Each call is timed, from the call to its result, and handed to `observe`
+with the tool and how it ended — the Apps dashboard's "MCP tools" row.
 """
 
+import time
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from typing import Any, Final
@@ -32,6 +36,17 @@ USER_KEY: Final = "notes_mcp_user"
 
 OpenVault = Callable[[], AbstractAsyncContextManager[VaultTools]]
 
+# (tool, outcome, seconds). Outcome: "ok"; "refused", an error result the
+# caller can act on (an unknown tool, arguments that do not fit, a rule the
+# use case enforces); "failed", the tool crashed and the caller got
+# "Internal error".
+ObserveTool = Callable[[str, str, float], None]
+
+# What a call is labelled with. The name is the client's to choose, and a
+# label is kept for the whole retention: a name that is none of these is one
+# "unknown" series, never one per name somebody tried.
+TOOL_NAMES: Final = frozenset(spec.name for spec in TOOL_SPECS)
+
 
 def _text(value: str, *, error: bool = False) -> types.CallToolResult:
     return types.CallToolResult(
@@ -48,9 +63,10 @@ def _user_of(ctx: ServerRequestContext[Any, Any]) -> str | None:
     return user if isinstance(user, str) else None
 
 
-def build_server(open_vault: OpenVault) -> Server[Any]:
+def build_server(open_vault: OpenVault, observe: ObserveTool) -> Server[Any]:
     """The server, with the tools reaching the vault through `open_vault` —
-    a connection and the use cases over it, for the length of one call."""
+    a connection and the use cases over it, for the length of one call —
+    and every call's time handed to `observe`."""
     logger = get_logger()
 
     async def list_tools(
@@ -68,26 +84,35 @@ def build_server(open_vault: OpenVault) -> Server[Any]:
             ]
         )
 
+    async def answer(
+        user_id: str, params: types.CallToolRequestParams
+    ) -> tuple[types.CallToolResult, str]:
+        try:
+            async with open_vault() as vault:
+                payload = await call_tool(params.name, params.arguments, user_id, vault)
+        except ToolCallRefused as refused:
+            return _text(str(refused), error=True), "refused"
+        except NotesError as failed:
+            # A rule the use case enforces (a title too long, the pool full):
+            # an error result, as a thrown error became one in the Node SDK.
+            return _text(failed.message, error=True), "refused"
+        except Exception as crashed:
+            logger.exception("mcp_tool_failed", tool=params.name, error=str(crashed))
+            return _text("Internal error", error=True), "failed"
+        # JSON.stringify's spelling: compact, non-ASCII as it is.
+        return _text(orjson.dumps(payload).decode()), "ok"
+
     async def run_tool(
         ctx: ServerRequestContext[Any, Any], params: types.CallToolRequestParams
     ) -> types.CallToolResult:
         user_id = _user_of(ctx)
         if user_id is None:  # pragma: no cover - the endpoint always sets it
             return _text("Unauthorized", error=True)
-        try:
-            async with open_vault() as vault:
-                payload = await call_tool(params.name, params.arguments, user_id, vault)
-        except ToolCallRefused as refused:
-            return _text(str(refused), error=True)
-        except NotesError as failed:
-            # A rule the use case enforces (a title too long, the pool full):
-            # an error result, as a thrown error became one in the Node SDK.
-            return _text(failed.message, error=True)
-        except Exception as crashed:
-            logger.exception("mcp_tool_failed", tool=params.name, error=str(crashed))
-            return _text("Internal error", error=True)
-        # JSON.stringify's spelling: compact, non-ASCII as it is.
-        return _text(orjson.dumps(payload).decode())
+        started = time.perf_counter()
+        result, outcome = await answer(user_id, params)
+        tool = params.name if params.name in TOOL_NAMES else "unknown"
+        observe(tool, outcome, time.perf_counter() - started)
+        return result
 
     return Server(
         SERVER_NAME,

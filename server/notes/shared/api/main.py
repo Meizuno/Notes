@@ -81,7 +81,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.access_tokens = JwtAccessTokens(settings.jwt_secret, settings.access_ttl)
     # One MCP session manager for the life of the app; it owns the task group
     # every MCP request's transport runs in.
-    app.state.mcp = session_manager(app.state.pool)
+    app.state.mcp = session_manager(app.state.pool, app.state.metrics)
 
     logger.info("server_started", port=settings.port)
     async with app.state.mcp.run():
