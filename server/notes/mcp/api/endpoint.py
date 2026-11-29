@@ -19,6 +19,10 @@ from notes.vault.use_cases.create_note import CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteUseCase
 from notes.vault.use_cases.list_notes import ListNotesUseCase
 from notes.vault.use_cases.read_note import ReadNoteUseCase
+from notes.vault.use_cases.translate_note import (
+    DeleteTranslationUseCase,
+    SaveTranslationUseCase,
+)
 from notes.vault.use_cases.update_note import UpdateNoteUseCase
 
 router = APIRouter(tags=["mcp"])
@@ -38,6 +42,8 @@ def vault_opener(pool: asyncpg.Pool) -> OpenVault:
                 create_note=CreateNoteUseCase(notes),
                 update_note=UpdateNoteUseCase(notes),
                 delete_note=DeleteNoteUseCase(notes),
+                save_translation=SaveTranslationUseCase(notes),
+                delete_translation=DeleteTranslationUseCase(notes),
             )
 
     return open_vault

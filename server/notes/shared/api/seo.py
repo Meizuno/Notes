@@ -27,6 +27,8 @@ from notes.vault.models import Note, NoteSummary, Visibility
 HEAD_OPEN: Final = "<!--notes:head-->"
 HEAD_CLOSE: Final = "<!--/notes:head-->"
 APP_MARK: Final = "<!--notes:app-->"
+# What index.html opens with; a note page swaps in its version's language.
+HTML_LANG: Final = '<html lang="en">'
 
 SITE_TITLE: Final = "Notes"
 HOME_DESCRIPTION: Final = (
@@ -115,8 +117,29 @@ def note_head(note: Note, origin: str) -> str:
     robots = "index, follow" if indexable else "noindex, nofollow"
     tags.append(f'<meta name="robots" content="{robots}">')
     if canonical:
-        tags.append(f'<link rel="canonical" href="{_attr(canonical)}">')
+        own = _attr(version_url(note, canonical, note.language))
+        tags.append(f'<link rel="canonical" href="{own}">')
+        # Every version, by the address that serves it, so a search engine
+        # shows each reader theirs; x-default is the note as written.
+        if len(note.languages) > 1:
+            for language in note.languages:
+                href = _attr(version_url(note, canonical, language))
+                tags.append(
+                    f'<link rel="alternate" hreflang="{language}" href="{href}">'
+                )
+            tags.append(
+                '<link rel="alternate" hreflang="x-default"'
+                f' href="{_attr(canonical)}">'
+            )
     return "\n    ".join(tags + _site_wide(origin))
+
+
+def version_url(note: Note, canonical: str, language: str) -> str:
+    """The address of the note's version in `language`: the note's own URL
+    for the original, `?lang=` for a translation."""
+    if language == note.original_language:
+        return canonical
+    return f"{canonical}?lang={language}"
 
 
 # ── The pre-rendered content ─────────────────────────────────────────────────
@@ -173,7 +196,8 @@ def prerender(note: Note) -> str:
     """What goes inside the mount point for a crawler: the title and the
     note, sanitized. The client replaces it when it mounts."""
     body = render_markdown(note.content)
-    return f"<article><h1>{escape(note.title)}</h1>{body}</article>"
+    title = escape(note.title)
+    return f'<article lang="{note.language}"><h1>{title}</h1>{body}</article>'
 
 
 # ── robots.txt and sitemap.xml ───────────────────────────────────────────────

@@ -313,3 +313,51 @@ class TestRobotsAndSitemap:
         assert response.headers["cache-control"] == "private, no-store"
         assert response.headers["vary"] == "Cookie"
         assert f"{SITE}/internal" in response.text
+
+
+class TestAVersionOfANote:
+    """Each version of a public note is a page of its own, by ?lang= — never
+    by the visitor's cookie, so a cache can hold each one for everybody."""
+
+    async def _note(self, pool) -> None:
+        note_id = await add_note(
+            pool, slug="hello", title="Hello", content="Text", visibility="PUBLIC"
+        )
+        await pool.execute(
+            "INSERT INTO note_translations (note_id, language, title, content,"
+            " created_at, updated_at) VALUES ($1::uuid, 'uk', 'Привіт', 'Текст',"
+            " now(), now())",
+            note_id,
+        )
+
+    async def test_the_address_picks_the_version_and_the_pages_language(
+        self, spa, pool
+    ):
+        await self._note(pool)
+        html = (await spa.get("/hello", params={"lang": "uk"})).text
+        assert '<html lang="uk">' in html
+        assert "<title>Привіт</title>" in _head(html)
+        assert '<article lang="uk"><h1>Привіт</h1>' in html
+        assert f'<link rel="canonical" href="{SITE}/hello?lang=uk">' in _head(html)
+
+    async def test_every_version_is_named_to_a_crawler(self, spa, pool):
+        await self._note(pool)
+        head = _head((await spa.get("/hello")).text)
+        assert f'<link rel="canonical" href="{SITE}/hello">' in head
+        assert f'<link rel="alternate" hreflang="en" href="{SITE}/hello">' in head
+        assert (
+            f'<link rel="alternate" hreflang="uk" href="{SITE}/hello?lang=uk">' in head
+        )
+        default = f'<link rel="alternate" hreflang="x-default" href="{SITE}/hello">'
+        assert default in head
+
+    async def test_the_cookie_does_not_change_the_page(self, spa, pool):
+        await self._note(pool)
+        spa.cookies.set("locale", "uk")
+        html = (await spa.get("/hello")).text
+        assert '<html lang="en">' in html
+        assert "<title>Hello</title>" in _head(html)
+
+    async def test_a_note_in_one_language_names_no_alternates(self, spa, pool):
+        await add_note(pool, slug="solo", visibility="PUBLIC")
+        assert "hreflang" not in _head((await spa.get("/solo")).text)

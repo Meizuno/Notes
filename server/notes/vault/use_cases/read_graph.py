@@ -7,6 +7,8 @@ from notes.vault.ports import NoteRepository
 @dataclass(frozen=True)
 class ReadGraphCommand:
     viewer: str | None
+    # Notes are titled in it where they have a version in it.
+    language: str | None = None
 
 
 class ReadGraphUseCase:
@@ -17,4 +19,4 @@ class ReadGraphUseCase:
         self._notes = notes
 
     async def execute(self, command: ReadGraphCommand) -> Graph:
-        return build_graph(await self._notes.outline(command.viewer))
+        return build_graph(await self._notes.outline(command.viewer, command.language))

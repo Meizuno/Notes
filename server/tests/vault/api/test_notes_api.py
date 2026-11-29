@@ -96,6 +96,9 @@ class TestOneNote:
             "is_shared",
             "created_at",
             "updated_at",
+            "language",
+            "original_language",
+            "languages",
         ]
         assert body["id"] == note_id
         assert ISO.match(body["created_at"])

@@ -25,6 +25,8 @@ from notes.vault.graph import Graph
 from notes.vault.models import UNSET, Note, NoteSummary, Unset, Visibility
 
 VisibilityName = Literal["PRIVATE", "PROTECTED", "PUBLIC"]
+# models.LANGUAGES, spelled for the validator (a test holds the two equal).
+LanguageName = Literal["en", "uk", "cs"]
 
 
 def _title(value: str) -> str:
@@ -57,6 +59,8 @@ class NoteCreate(BaseModel):
     folder: StrictStr | None = None
     description: StrictStr | None = None
     visibility: VisibilityName = "PROTECTED"
+    # The language it is written in; guessed from the text when absent.
+    language: LanguageName | None = None
     # "Anyone with the link can read". Forced true for PUBLIC downstream,
     # whatever is sent here.
     is_shared: StrictBool = False
@@ -78,8 +82,12 @@ class NoteUpdate(BaseModel):
     description: StrictStr | None = None
     visibility: VisibilityName | None = None
     is_shared: StrictBool | None = None
+    # The original's language; a translation has its own route.
+    language: LanguageName | None = None
 
-    @field_validator("title", "content", "visibility", "is_shared", mode="before")
+    @field_validator(
+        "title", "content", "visibility", "is_shared", "language", mode="before"
+    )
     @classmethod
     def _not_null(cls, value: Any) -> Any:
         # Only reached when the key was sent: an explicit null is refused
@@ -147,6 +155,11 @@ class NoteResponse(BaseModel):
     is_shared: bool
     created_at: str
     updated_at: str
+    # The version this is, the note's own language, and every language it
+    # can be read in — the original's first.
+    language: str
+    original_language: str
+    languages: list[str]
 
     @classmethod
     def from_domain(cls, note: Note) -> "NoteResponse":
@@ -161,7 +174,22 @@ class NoteResponse(BaseModel):
             is_shared=note.is_shared,
             created_at=iso(note.created_at),
             updated_at=iso(note.updated_at),
+            language=note.language,
+            original_language=note.original_language,
+            languages=list(note.languages),
         )
+
+
+class TranslationBody(BaseModel):
+    """A version of a note in another language: the language is the path's.
+    Folder, visibility and sharing are the note's, and are not here."""
+
+    title: StrictStr
+    content: StrictStr = ""
+    description: StrictStr | None = None
+
+    _clean_title = field_validator("title")(_title)
+    _clean_text = field_validator("description")(_optional_text)
 
 
 class DeletedResponse(BaseModel):

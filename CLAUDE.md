@@ -43,6 +43,10 @@ In short:
 - Migrations are plain SQL in `server/migrations/`, applied at boot.
   `000001_notes` is the idempotent baseline of the old Prisma schema: production
   data predates this server.
+- **A note has a language and may have versions in others**
+  (`note_translations`). Which version a reader gets is the repository's
+  decision, from `?lang=` or the `locale` cookie; see server/AGENTS.md,
+  "Languages".
 - Sign-in is the app's own: Google only, limited to `NOTES_ALLOWED_EMAILS`.
   ai-chat uses personal API tokens (`notes_pat_…`) as `Authorization: Bearer`.
 

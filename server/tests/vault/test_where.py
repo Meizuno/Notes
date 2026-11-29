@@ -73,10 +73,13 @@ class TestCriteria:
     def test_search_is_and_wrapped_so_it_cannot_widen_the_visibility_or(self):
         params = Params()
         where = criteria_match("u1", Criteria(search="foo", folder="F"), params)
+        words = f"(search_vector @@ {PREFIX_QUERY.format(text='$2')})"
         assert where == (
             "is_deleted = false AND (visibility <> 'PRIVATE'"
             " OR (visibility = 'PRIVATE' AND user_id = $1))"
-            f" AND (search_vector @@ {PREFIX_QUERY.format(text='$2')})"
+            # Any version may hold the words: the note's own, or a translation.
+            f" AND id IN (SELECT id FROM notes WHERE {words}"
+            f" UNION SELECT note_id FROM note_translations WHERE {words})"
             " AND (folder = $3 OR folder LIKE $4)"
         )
         assert params.values == ["u1", "foo", "F", "F/%"]
@@ -84,7 +87,11 @@ class TestCriteria:
     def test_the_fallback_is_and_wrapped_too(self):
         params = Params()
         where = criteria_match("u1", Criteria(search="foo"), params, words=False)
-        assert where.endswith(" AND ((title ILIKE $2 OR content ILIKE $2))")
+        anywhere = "((title ILIKE $2 OR content ILIKE $2))"
+        assert where.endswith(
+            f" AND id IN (SELECT id FROM notes WHERE {anywhere}"
+            f" UNION SELECT note_id FROM note_translations WHERE {anywhere})"
+        )
 
     def test_the_folder_filter_stops_at_a_path_boundary(self):
         # The fix: "Programming" no longer takes "Programming2".

@@ -180,6 +180,7 @@ async def add_note(
     description: str | None = None,
     created_at: datetime | None = None,
     updated_at: datetime | None = None,
+    language: str = "en",
 ) -> str:
     """A note written straight into the table, as Prisma left them. Returns
     its id.
@@ -190,10 +191,12 @@ async def add_note(
     note_id: str = await pool.fetchval(
         """
         INSERT INTO notes (id, slug, user_id, title, folder, content, visibility,
-                           is_shared, is_deleted, description, created_at, updated_at)
+                           is_shared, is_deleted, description, created_at, updated_at,
+                           language)
         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6::note_visibility, $7, $8,
                 $9, COALESCE($10::timestamp, clock_timestamp() AT TIME ZONE 'UTC'),
-                COALESCE($11::timestamp, clock_timestamp() AT TIME ZONE 'UTC'))
+                COALESCE($11::timestamp, clock_timestamp() AT TIME ZONE 'UTC'),
+                $12)
         RETURNING id::text
         """,
         slug,
@@ -207,5 +210,6 @@ async def add_note(
         description,
         created_at,
         updated_at,
+        language,
     )
     return note_id

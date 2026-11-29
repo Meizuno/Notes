@@ -6,12 +6,13 @@ import pytest
 from pydantic import ValidationError
 
 from notes.vault.api.schemas import (
+    LanguageName,
     ListNotesQuery,
     NoteCreate,
     NoteUpdate,
     VisibilityName,
 )
-from notes.vault.models import UNSET
+from notes.vault.models import LANGUAGES, UNSET
 
 
 class TestCreateNoteSchema:
@@ -113,3 +114,7 @@ class TestVisibilitySchema:
         )
         with pytest.raises(ValidationError):
             NoteCreate.model_validate({"title": "t", "visibility": "public"})
+
+
+def test_the_wire_names_the_languages_a_note_can_be_in():
+    assert get_args(LanguageName) == LANGUAGES

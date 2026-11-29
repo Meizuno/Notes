@@ -1,7 +1,8 @@
 import asyncpg
-from fastapi import Depends
+from fastapi import Depends, Request
 
 from notes.shared.api.dependencies import get_connection
+from notes.vault.models import LANGUAGES
 from notes.vault.ports import NoteRepository
 from notes.vault.repositories import SqlNoteRepository
 from notes.vault.use_cases.create_note import CreateNoteUseCase
@@ -12,7 +13,27 @@ from notes.vault.use_cases.list_pages import ListPagesUseCase
 from notes.vault.use_cases.read_graph import ReadGraphUseCase
 from notes.vault.use_cases.read_note import ReadNoteUseCase
 from notes.vault.use_cases.read_tree import ReadTreeUseCase
+from notes.vault.use_cases.translate_note import (
+    DeleteTranslationUseCase,
+    SaveTranslationUseCase,
+)
 from notes.vault.use_cases.update_note import UpdateNoteUseCase
+
+# The interface's language, as the client keeps it (client/src/lib/i18n.ts).
+LANGUAGE_COOKIE = "locale"
+
+
+def get_language(request: Request) -> str | None:
+    """The language the reader would rather read notes in: `?lang=`, which a
+    link can carry, else the interface's, from its cookie; None when neither
+    names a language a note can be in — then a note is read as written."""
+    for asked in (
+        request.query_params.get("lang"),
+        request.cookies.get(LANGUAGE_COOKIE),
+    ):
+        if asked in LANGUAGES:
+            return asked
+    return None
 
 
 async def get_note_repo(
@@ -73,3 +94,15 @@ async def get_list_pages_use_case(
     notes: NoteRepository = Depends(get_note_repo),
 ) -> ListPagesUseCase:
     return ListPagesUseCase(notes)
+
+
+async def get_save_translation_use_case(
+    notes: NoteRepository = Depends(get_note_repo),
+) -> SaveTranslationUseCase:
+    return SaveTranslationUseCase(notes)
+
+
+async def get_delete_translation_use_case(
+    notes: NoteRepository = Depends(get_note_repo),
+) -> DeleteTranslationUseCase:
+    return DeleteTranslationUseCase(notes)

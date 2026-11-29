@@ -12,6 +12,8 @@ class ReadNoteCommand:
     # The note page reads by URL, which also opens is_shared notes; MCP and
     # the prompts keep the tier scope only.
     by_link: bool = False
+    # The version to read when there is one; the original otherwise.
+    language: str | None = None
 
 
 class ReadNoteUseCase:
@@ -23,7 +25,10 @@ class ReadNoteUseCase:
 
     async def execute(self, command: ReadNoteCommand) -> Note:
         note = await self._notes.find(
-            command.viewer, command.key, by_link=command.by_link
+            command.viewer,
+            command.key,
+            by_link=command.by_link,
+            language=command.language,
         )
         if note is None:
             raise NoteNotFound(command.key)

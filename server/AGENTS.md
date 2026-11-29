@@ -147,6 +147,32 @@ prompts) is by words, for an agent that sends a few keywords:
 `FakeNoteRepository` in `tests/fakes.py` carries the same rule in Python, so a
 use-case test cannot pass against behaviour production does not have.
 
+### Languages
+
+A note is written in one language (`notes.language`: en, uk or cs — the
+interface's, `models.LANGUAGES`) and may have versions in the others
+(`note_translations`, migration 000004). Folder, visibility, sharing, the
+slug and the place in the graph are the note's; a version is only a title,
+description and text.
+
+- **Which version a reader gets** is decided in the repository: the one in
+  the language asked for when there is one, the note as written when not.
+  Over HTTP the language is `?lang=`, else the interface's `locale` cookie
+  (`vault/api/dependencies.get_language`). MCP passes it explicitly
+  (`get_note`'s `language`).
+- **Pages for crawlers** use `?lang=` only, never the cookie: a page must be
+  the same for every visitor who asks for it. Each version names the others
+  with `hreflang`.
+- **Writing a version** (`PUT|DELETE /api/notes/{key}/translations/{lang}`,
+  MCP `set_translation` / `delete_translation`) needs the same scope as
+  editing the note. A version in the note's own language is refused
+  (`language_taken`), and so is moving the note onto a language it has a
+  version in.
+- **Search** matches any version, and lists each note in the reader's
+  language. A note created without a language gets the one its text looks
+  like (`guess_language`); the migration applied the same rule to the notes
+  it found.
+
 ---
 
 ## The database
@@ -214,9 +240,12 @@ route so the body is validated before the session, as the Nuxt handlers did.
   `.max(300)` counted UTF-16 units.
 - **`GET /api/notes`** streams NDJSON: a meta line, then the items.
 - **MCP** tool names, descriptions and input schemas are the Node server's,
-  zod-to-json-schema spelling included; results are compact JSON text. The one
-  change made on purpose: `list_notes` searches by words (see Search above),
-  says so in its description, and its `snippet` is up to three excerpts.
+  zod-to-json-schema spelling included; results are compact JSON text. The
+  changes made on purpose: `list_notes` searches by words (see Search above),
+  says so in its description, and its `snippet` is up to three excerpts; a
+  note's versions in other languages (see Languages) add `language` to
+  get_note, create_note and update_note, and two tools, `set_translation` and
+  `delete_translation`.
 - Slugs are fixed at creation and come from `vault/slugs.py`, which must keep
   giving `tests/vault/slug_cases.json`'s answers.
 
