@@ -14,6 +14,8 @@ read, create, edit and delete notes.
   across titles and text from the sidebar (`/`).
 - **Writing** is Markdown, with a formatting toolbar and a live preview beside
   it that scrolls with the text.
+- **Charts** are drawn from a fenced `chart` block of CSV: line, bar, area,
+  pie and scatter ([below](#charts)).
 - **Visibility** is per note: `PRIVATE`, `PROTECTED` or `PUBLIC`. A note can
   also be shared by link.
 - **Public notes** are pre-rendered for search engines.
@@ -31,6 +33,40 @@ The note-taking experience is inspired by **[Obsidian](https://obsidian.md)**.
 Where Obsidian is a local-first, single-user desktop app, this is a web,
 self-hosted, multi-user take on it.
 
+## Charts
+
+A fenced block whose info string is `chart` is drawn as a chart instead of
+shown as code. The editor's toolbar has a **Chart** button that starts one.
+
+````md
+```chart
+type: bar
+title: Expenses by month
+unit: EUR
+Month, Food, Transport
+Jan, 120, 40
+Feb, 90, 55
+Mar, 140, 30
+```
+````
+
+- **Settings** come first, one `key: value` to a line:
+  - `type` (required): `line`, `bar`, `area`, `pie` or `scatter`;
+  - `title`: shown above the chart;
+  - `unit`: shown on the value axis and after each value;
+  - `stacked: true`: piles up a bar or area chart's series.
+- **The data** is CSV:
+  - the first row names the columns;
+  - the first column labels the rows;
+  - every other column is a series of numbers, up to six.
+- **Numbers** use `.` for decimals. Spaces around cells don't matter, and a
+  cell in double quotes may hold commas.
+- **A pie** draws its first series only, up to six slices. **A scatter**
+  reads its first column as numbers too.
+- **A block that can't be drawn** shows what is wrong, above its source.
+- **Every chart** has a "Data" toggle that shows its numbers as a table.
+  Search engines get that table in a public note's pre-render.
+
 ## Stack
 
 - **Server:** Python 3.12, FastAPI, asyncpg (raw SQL), pydantic, structlog.
@@ -40,7 +76,8 @@ self-hosted, multi-user take on it.
   (through its Vite plugin), Tailwind v4, in the look of the author's other
   apps.
   - marked and DOMPurify render Markdown, and shiki highlights code.
-  - d3-force draws the graph.
+  - d3-force draws the graph, and d3-scale and d3-shape draw charts. Both
+    the charts and shiki load only with a note that needs them.
 - **Database:** PostgreSQL: full-text search for words, and `pg_trgm` for text
   inside words.
 - **Sign-in:** Google, limited to an allow-list of e-mails.

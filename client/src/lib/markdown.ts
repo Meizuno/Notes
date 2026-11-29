@@ -11,7 +11,8 @@ import { sanitize, TASK_ATTR } from "./sanitize";
 // as remark-gfm was) and rendered in three steps:
 //   1. marked renders HTML, with a few renderer overrides: heading ids, the
 //      GFM task-list classes, task checkboxes as placeholders the sanitizer
-//      will only keep from this render, and code blocks through Shiki;
+//      will only keep from this render, code blocks through Shiki, and a
+//      ```chart block drawn as a chart (lib/chart.ts);
 //   2. DOMPurify sanitizes all of it (lib/sanitize.ts) — a note's raw HTML
 //      included;
 //   3. the result is dressed as the prose components dressed it
@@ -114,14 +115,34 @@ export function lexMarkdownLines(src: string): { tokens: Token[]; lines: number[
   return { tokens, lines };
 }
 
-/** Every fenced block's info string — what the highlighter has to load for. */
+/** Whether a fence's info string asks for a chart: its first word is `chart`, in any case. */
+export function isChartInfo(info: string | null | undefined): boolean {
+  return (info ?? "").trim().split(/\s+/, 1)[0]?.toLowerCase() === "chart";
+}
+
+/**
+ * Every fenced block's info string — what the highlighter has to load for.
+ * A chart block is drawn, not highlighted, and is left out.
+ */
 export function codeInfos(tokens: Token[]): string[] {
   const infos: string[] = [];
   walkTokens(tokens, (t) => {
-    if (t.type === "code") infos.push((t as Tokens.Code).lang ?? "");
+    if (t.type === "code" && !isChartInfo((t as Tokens.Code).lang)) infos.push((t as Tokens.Code).lang ?? "");
   });
   return infos;
 }
+
+/** Whether any block, however deep in a list or a quote, is a chart — what the chart renderer has to load for. */
+export function hasChart(tokens: Token[]): boolean {
+  let found = false;
+  walkTokens(tokens, (t) => {
+    if (t.type === "code" && isChartInfo((t as Tokens.Code).lang)) found = true;
+  });
+  return found;
+}
+
+/** A chart block's source drawn as HTML: lib/chart.ts's drawChart, once it has loaded. */
+export type DrawChart = (source: string) => string;
 
 /**
  * Tick or clear the Nth task checkbox (document order) in already-lexed
@@ -149,11 +170,18 @@ class NotesRenderer extends Renderer {
   constructor(
     private readonly nonce: string,
     private readonly highlight: Highlight | null,
+    private readonly chart: DrawChart | null,
   ) {
     super();
   }
 
   override code({ text, lang }: Tokens.Code): string {
+    if (isChartInfo(lang)) {
+      // Drawn once the chart renderer has loaded; until then (or if it
+      // cannot load) the block's source shows as it is — never highlighted.
+      if (this.chart) return `${this.chart(text)}\n`;
+      return `<pre><code>${escapeHtml(text.replace(/\n$/, ""))}</code></pre>\n`;
+    }
     if (this.highlight) {
       // Shiki's classes travel on the <pre>; decorate() moves them to the
       // wrapper, where MDC's ProsePre put them.
@@ -203,6 +231,8 @@ function makeNonce(): string {
 export interface RenderOptions {
   /** Shiki, once it has loaded; until then code blocks are plain. */
   highlight?: Highlight | null;
+  /** The chart renderer, once it has loaded; until then a chart block shows its source. */
+  chart?: DrawChart | null;
   /** Task checkboxes can be ticked — the note view. The preview keeps them disabled. */
   interactiveTasks?: boolean;
 }
@@ -211,7 +241,7 @@ export interface RenderOptions {
 export function renderTokens(tokens: Token[], opts: RenderOptions = {}): string {
   if (!tokens.length) return "";
   const nonce = makeNonce();
-  const renderer = new NotesRenderer(nonce, opts.highlight ?? null);
+  const renderer = new NotesRenderer(nonce, opts.highlight ?? null, opts.chart ?? null);
   let html: string;
   try {
     html = new Parser({ ...OPTIONS, renderer }).parse(tokens);
@@ -272,25 +302,30 @@ export function renderBlocks(
  * Rendered blocks, kept from one render of a changing text to the next: the
  * editor's preview, where an edit changes one block and leaves the rest as
  * they were. Each is found again by its source, its heading id (numbering can
- * shift as headings come and go) and the highlighter it was drawn with. One per
- * preview; dropped with it.
+ * shift as headings come and go), and the highlighter and chart renderer it
+ * was drawn with. One per preview; dropped with it.
  */
 export type BlockCache = Map<string, string>;
 
 // Past this many blocks the cache starts over: a long session's worth of
 // edits, and well past any one note.
 const BLOCK_CACHE_LIMIT = 5000;
-const highlighterIds = new WeakMap<object, number>();
-let nextHighlighterId = 1;
+// A number per highlighter or chart renderer, for the cache key: a block
+// drawn before one of them loaded is drawn again once it has.
+const rendererIds = new WeakMap<object, number>();
+let nextRendererId = 1;
+
+function rendererId(renderer: object | null | undefined): number {
+  if (!renderer) return 0;
+  let id = rendererIds.get(renderer);
+  if (!id) rendererIds.set(renderer, (id = nextRendererId++));
+  return id;
+}
 
 function renderBlock(token: Token, opts: RenderOptions, cache?: BlockCache): string {
   if (!cache || opts.interactiveTasks) return renderTokens([token], opts);
-  let lit = 0;
-  if (opts.highlight) {
-    lit = highlighterIds.get(opts.highlight) ?? 0;
-    if (!lit) highlighterIds.set(opts.highlight, (lit = nextHighlighterId++));
-  }
-  const key = `${lit}\u0000${headingIds.get(token) ?? ""}\u0000${token.raw}`;
+  const drawnBy = `${rendererId(opts.highlight)}.${rendererId(opts.chart)}`;
+  const key = `${drawnBy}\u0000${headingIds.get(token) ?? ""}\u0000${token.raw}`;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
   const html = renderTokens([token], opts);

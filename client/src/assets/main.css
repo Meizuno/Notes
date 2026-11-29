@@ -265,6 +265,30 @@ p {
   text-decoration: var(--shiki-dark-text-decoration);
 }
 
+/* ───── Charts (src/lib/chart.ts) ───────────────────────────────────
+   The series colours, in the order a chart hands them out: the primary
+   violet first, then hues of the theme's own palette, ordered so that
+   neighbours stay far apart in OKLab — under simulated protanopia and
+   deuteranopia too — in both modes, and so that the first three are all
+   mutually distinct (a scatter puts any two side by side). Dark mode
+   takes its own steps: amber and lime one darker, which would otherwise
+   outshine the rest on the dark card. Nuxt UI's --ui-chart-* would not
+   do: its third colour is violet, the primary's own. The status
+   colours (green, yellow, red, blue) are not used — a series is never
+   "the error". The fallbacks are Tailwind's values, as in Nuxt UI's. */
+:root {
+  --kb-chart-1: var(--ui-color-primary-500, var(--color-violet-500, oklch(60.6% 0.25 292.717)));
+  --kb-chart-2: var(--color-amber-500, oklch(76.9% 0.188 70.08));
+  --kb-chart-3: var(--color-sky-500, oklch(68.5% 0.169 237.323));
+  --kb-chart-4: var(--color-lime-500, oklch(76.8% 0.233 130.85));
+  --kb-chart-5: var(--color-fuchsia-500, oklch(66.7% 0.295 322.15));
+  --kb-chart-6: var(--color-rose-600, oklch(58.6% 0.253 17.585));
+}
+.dark {
+  --kb-chart-2: var(--color-amber-600, oklch(66.6% 0.179 58.318));
+  --kb-chart-4: var(--color-lime-600, oklch(64.8% 0.2 131.684));
+}
+
 /* The copy button on a code block shows a check for a moment after a
    copy (prose/pre.global.vue swapped the two icons with v-if). */
 .kb-copy .kb-copy-done { display: none; }

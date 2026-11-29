@@ -45,6 +45,38 @@ export const PROSE = {
   tr: "[&:first-child>th:first-child]:rounded-ss-2xl [&:first-child>th:last-child]:rounded-se-2xl [&:last-child>td:first-child]:rounded-es-2xl [&:last-child>td:last-child]:rounded-ee-2xl",
   th: "px-4 py-2.5 text-start text-xs font-extrabold uppercase tracking-wide text-muted bg-elevated border-b border-default whitespace-nowrap md:whitespace-normal",
   td: "px-4 py-2.5 align-top border-t border-default/60 tabular-nums whitespace-nowrap md:whitespace-normal",
+  // lib/chart.ts: a ```chart block, drawn. The box is a code block's, without
+  // its fill, so the marks' surface-coloured rings and gaps match what is
+  // behind them.
+  chart: "my-4 rounded-2xl border border-default px-3 pt-3 pb-2 sm:px-4 sm:pt-4 max-w-full min-w-0",
+  chartTitle: "mb-2 text-sm font-extrabold text-highlighted",
+  // Axis text is drawn at 13 units of a 640-wide picture; below 440px it
+  // would shrink past reading, so the picture scrolls instead, as a table does.
+  chartScroll: "overflow-x-auto",
+  chartSvg: "block h-auto w-full min-w-[440px] select-none",
+  chartPie: "mx-auto block h-auto w-full max-w-[15rem] select-none",
+  chartText: "fill-(--ui-text-muted)",
+  chartGrid: "stroke-(--ui-border)",
+  chartBaseline: "stroke-(--ui-border-accented)",
+  chartRing: "stroke-(--ui-bg)",
+  chartLegend: "mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted",
+  chartLegendItem: "inline-flex items-center gap-1.5",
+  chartSwatch: "inline-block size-2.5 shrink-0 rounded-full bg-current",
+  chartLegendValue: "tabular-nums text-dimmed",
+  chartData: "mt-1 text-xs text-muted [&>summary]:w-fit [&>summary]:cursor-pointer [&>summary]:py-1 [&>summary:hover]:text-highlighted",
+  chartError: "my-4 rounded-2xl border border-error/30 bg-error/5 p-3 sm:p-4 text-sm *:last:mb-0",
+  chartErrorHeading: "flex items-center gap-1.5 font-bold text-error",
+  chartErrorText: "mt-1 text-default",
+  // The series colours, in order: main.css's --kb-chart-1…6, the primary
+  // violet first.
+  chartSeries: [
+    "text-(--kb-chart-1)",
+    "text-(--kb-chart-2)",
+    "text-(--kb-chart-3)",
+    "text-(--kb-chart-4)",
+    "text-(--kb-chart-5)",
+    "text-(--kb-chart-6)",
+  ],
 } as const;
 
 const BY_TAG: Record<string, string> = {

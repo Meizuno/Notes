@@ -37,6 +37,15 @@ describe("the editor's markdown actions", () => {
     expect(run("||", "codeblock")).toBe("```\n|code|\n```");
   });
 
+  it("starts a chart from a sample, or from the selected CSV, with its title selected", () => {
+    expect(run("||", "chart")).toBe(
+      "```chart\ntype: bar\ntitle: |Chart title|\nMonth, Series A, Series B\nJan, 3, 5\nFeb, 4, 2\nMar, 6, 4\n```",
+    );
+    expect(run("Costs:\n|Item, EUR\nRent, 900\n|After", "chart")).toBe(
+      "Costs:\n```chart\ntype: bar\ntitle: |Chart title|\nItem, EUR\nRent, 900\n```\nAfter",
+    );
+  });
+
   it("toggles a heading on the line the cursor is on", () => {
     expect(run("one\ntw||o\nthree", "heading")).toBe("one\n|## two|\nthree");
     expect(run("|## two|", "heading")).toBe("|two|");

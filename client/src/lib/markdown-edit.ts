@@ -19,7 +19,8 @@ export type MarkdownAction =
   | "bullet"
   | "numbered"
   | "task"
-  | "codeblock";
+  | "codeblock"
+  | "chart";
 
 export interface TextEdit {
   text: string;
@@ -54,6 +55,8 @@ export function applyMarkdown(text: string, start: number, end: number, action: 
       return link(text, lo, hi);
     case "codeblock":
       return codeBlock(text, lo, hi);
+    case "chart":
+      return chartBlock(text, lo, hi);
     case "heading":
       return toggleLines(text, lo, hi, /^#{1,6} /, () => "## ", /^()#{1,6} /);
     case "quote":
@@ -121,6 +124,26 @@ function codeBlock(text: string, lo: number, hi: number): TextEdit {
   const block = `${open}${body}\n\`\`\`${after}`;
   const start = lo + open.length;
   return { text: text.slice(0, lo) + block + text.slice(hi), start, end: start + body.length };
+}
+
+// What a new chart starts as: a bar chart with a little data to overwrite
+// (lib/chart-spec.ts has the syntax).
+const CHART_TITLE = "Chart title";
+const CHART_DATA = "Month, Series A, Series B\nJan, 3, 5\nFeb, 4, 2\nMar, 6, 4";
+
+/**
+ * A ```chart block at the selection, its title selected to be typed over.
+ * Selected text becomes the chart's data — select some CSV and make it a
+ * chart — and a sample stands in when nothing is selected.
+ */
+function chartBlock(text: string, lo: number, hi: number): TextEdit {
+  const data = text.slice(lo, hi).replace(/\s+$/, "") || CHART_DATA;
+  const before = lo > 0 && text[lo - 1] !== "\n" ? "\n" : "";
+  const after = hi < text.length && text[hi] !== "\n" ? "\n" : "";
+  const open = `${before}\`\`\`chart\ntype: bar\ntitle: `;
+  const block = `${open}${CHART_TITLE}\n${data}\n\`\`\`${after}`;
+  const start = lo + open.length;
+  return { text: text.slice(0, lo) + block + text.slice(hi), start, end: start + CHART_TITLE.length };
 }
 
 /** The whole lines the selection touches: [first line's start, last line's end). */

@@ -2,8 +2,19 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Token } from "marked";
 
+import { drawChart } from "../chart";
+import { CHART_ERRORS } from "../chart-spec";
 import { loadHighlight, type Highlight } from "../highlight";
-import { codeInfos, lexMarkdown, renderMarkdown, renderTokens, setTaskChecked, slugify } from "../markdown";
+import {
+  codeInfos,
+  hasChart,
+  isChartInfo,
+  lexMarkdown,
+  renderMarkdown,
+  renderTokens,
+  setTaskChecked,
+  slugify,
+} from "../markdown";
 import { buildSectionTree } from "../markdown-sections";
 import { getCollapsedIndices } from "../markdown-source";
 import { handleProseClick, linkKind, PROSE, ROUTE_ATTR } from "../prose";
@@ -436,5 +447,99 @@ describe("the preview's block cache", () => {
     // Two headings with the same text keep their own ids (a, a-1).
     expect(cached).toContain('id="a"');
     expect(cached).toContain('id="a-1"');
+  });
+});
+
+describe("chart blocks", () => {
+  const CHART = "```chart\ntype: bar\ntitle: Costs\nMonth, Food, Rent\nJan, 120, 900\nFeb, 90, 900\n```";
+
+  /** Every element and attribute of a fragment, in order — what the sanitizer could have taken away. */
+  const shape = (root: Element) =>
+    Array.from(root.querySelectorAll("*")).map(
+      (el) => `${el.tagName.toLowerCase()}[${Array.from(el.attributes, (a) => `${a.name}=${a.value}`).sort().join(" ")}]`,
+    );
+
+  it("are known by the first word of the info string, in any case", () => {
+    expect(isChartInfo("chart")).toBe(true);
+    expect(isChartInfo(" Chart  title=x")).toBe(true);
+    expect(isChartInfo("charts")).toBe(false);
+    expect(isChartInfo("")).toBe(false);
+    expect(isChartInfo(undefined)).toBe(false);
+  });
+
+  it("are found anywhere, and are not code for the highlighter", () => {
+    const tokens = lexMarkdown("```ts\na\n```\n\n> ```chart\n> type: bar\n> ```\n\n- ```Chart\n  x\n  ```");
+    expect(hasChart(tokens)).toBe(true);
+    expect(codeInfos(tokens)).toEqual(["ts"]);
+    expect(hasChart(lexMarkdown("```ts\nchart\n```\n\nchart"))).toBe(false);
+  });
+
+  it("show their source as plain code until the chart renderer is there — never highlighted", async () => {
+    const highlight = await loadHighlight(["yaml"]);
+    for (const opts of [{}, { highlight }]) {
+      const host = dom(CHART, opts);
+      expect(host.querySelector("figure, svg[role=img]")).toBeNull();
+      expect(host.querySelector("pre")!.textContent).toBe("type: bar\ntitle: Costs\nMonth, Food, Rent\nJan, 120, 900\nFeb, 90, 900");
+      expect(host.querySelector("code span[style]")).toBeNull();
+      expect(host.querySelector("div")!.classList.contains("shiki")).toBe(false);
+    }
+  });
+
+  it("are drawn once it is, passing the sanitizer whole", () => {
+    const host = dom(CHART, { chart: drawChart });
+    const figure = host.querySelector("figure")!;
+    expect(figure.querySelector("svg")!.querySelectorAll("path")).toHaveLength(4);
+    // Nothing the chart is made of is a thing the sanitizer removes.
+    const drawn = document.createElement("div");
+    drawn.innerHTML = drawChart("type: bar\ntitle: Costs\nMonth, Food, Rent\nJan, 120, 900\nFeb, 90, 900");
+    const svgShape = (root: Element) => shape(root.querySelector("svg")!);
+    expect(svgShape(figure)).toEqual(svgShape(drawn));
+    expect(figure.querySelector("svg")!.getAttribute("viewBox")).toBe("0 0 640 320");
+    expect(figure.querySelector("svg")!.getAttribute("aria-label")).toContain("Costs");
+    // The data table is dressed as any other table, and the chart has no copy button.
+    expect(figure.querySelector("table")!.className).toContain(PROSE.table);
+    expect(figure.querySelector("[data-kb-copy]")).toBeNull();
+  });
+
+  it("are drawn inside a list or a quote too, without breaking the blocks around them", () => {
+    const host = dom(`Before.\n\n> ${CHART.split("\n").join("\n> ")}\n\nAfter.`, { chart: drawChart });
+    expect(host.querySelector("blockquote figure svg")).not.toBeNull();
+    expect(host.textContent).toContain("Before.");
+    expect(host.textContent).toContain("After.");
+  });
+
+  it("that are wrong say so over their source, with the source's copy button, and the note goes on", () => {
+    const host = dom("```chart\ntype: bar\n```\n\nAfter.", { chart: drawChart });
+    const box = host.querySelector(`.${PROSE.chartError.split(" ")[0]}`)!;
+    expect(box.textContent).toContain(CHART_ERRORS.noData);
+    expect(box.querySelector("pre")!.textContent).toBe("type: bar");
+    expect(box.querySelector("[data-kb-copy]")).not.toBeNull();
+    expect(host.textContent).toContain("After.");
+  });
+
+  it("leave raw SVG in a note to the sanitizer, as before", () => {
+    const host = dom('<figure class="my-4"><svg viewBox="0 0 1 1" onload="alert(1)"><script>alert(2)</script></svg></figure>', {
+      chart: drawChart,
+    });
+    expect(host.querySelector("script")).toBeNull();
+    expect(host.querySelector("[onload]")).toBeNull();
+  });
+
+  it("are drawn again in the preview once the renderer loads, and when their source changes", async () => {
+    const { lexMarkdownLines, renderBlocks } = await import("../markdown");
+    const cache = new Map<string, string>();
+    const src = `# Costs\n\n${CHART}`;
+    const one = lexMarkdownLines(src);
+    const plain = renderBlocks(one.tokens, one.lines, {}, cache);
+    const drawn = renderBlocks(one.tokens, one.lines, { chart: drawChart }, cache);
+    expect(plain[1]!.html).not.toContain('role="img"');
+    expect(drawn[1]!.html).toContain('role="img"');
+    expect(drawn[1]!.key).not.toBe(plain[1]!.key);
+
+    const two = lexMarkdownLines(src.replace("Jan, 120", "Jan, 500"));
+    const edited = renderBlocks(two.tokens, two.lines, { chart: drawChart }, cache);
+    expect(edited[0]!.key).toBe(drawn[0]!.key);
+    expect(edited[1]!.key).not.toBe(drawn[1]!.key);
+    expect(edited[1]!.html).toContain("Jan · Food: 500");
   });
 });

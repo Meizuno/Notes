@@ -122,6 +122,7 @@ const TOOLS: Tool[][] = [
     { action: "link", icon: "i-lucide-link", kbds: [MOD, "k"] },
     { action: "code", icon: "i-lucide-code" },
     { action: "codeblock", icon: "i-lucide-square-code" },
+    { action: "chart", icon: "i-lucide-chart-column" },
     { action: "quote", icon: "i-lucide-quote" },
   ],
   [
