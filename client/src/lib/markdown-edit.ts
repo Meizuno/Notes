@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 // The editor toolbar's actions, as pure text edits: given the note's text and
 // the selection, the new text and the selection to leave behind. The toolbar
 // and the keyboard shortcuts (NoteForm) apply them; nothing here touches the
@@ -26,11 +28,13 @@ export interface TextEdit {
   end: number;
 }
 
-const WRAPS: Partial<Record<MarkdownAction, { mark: string; placeholder: string }>> = {
-  bold: { mark: "**", placeholder: "bold text" },
-  italic: { mark: "_", placeholder: "italic text" },
-  strike: { mark: "~~", placeholder: "struck text" },
-  code: { mark: "`", placeholder: "code" },
+// The sample a button types with nothing selected is editor.sample.<action>,
+// in the interface's language.
+const WRAPS: Partial<Record<MarkdownAction, { mark: string }>> = {
+  bold: { mark: "**" },
+  italic: { mark: "_" },
+  strike: { mark: "~~" },
+  code: { mark: "`" },
 };
 
 // Any list marker a line may already carry, so switching a bulleted line to a
@@ -43,7 +47,7 @@ export function applyMarkdown(text: string, start: number, end: number, action: 
   const hi = Math.min(text.length, Math.max(start, end));
 
   const wrap = WRAPS[action];
-  if (wrap) return toggleWrap(text, lo, hi, wrap.mark, wrap.placeholder);
+  if (wrap) return toggleWrap(text, lo, hi, wrap.mark, t(`editor.sample.${action}`));
 
   switch (action) {
     case "link":

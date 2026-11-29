@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // The credit line and the author's links, at the foot of the navigation card.
 // Icons are inline SVG (currentColor), so they need nothing from the icon bundle.
+import { t } from "../lib/i18n";
 </script>
 
 <template>
   <footer class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted">
     <span class="inline-flex items-center gap-1">
-      Inspired by
+      {{ t("nav.inspiredBy") }}
       <a
         href="https://obsidian.md"
         target="_blank"

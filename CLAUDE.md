@@ -59,6 +59,11 @@ In short:
   the sanitizer, then `lib/prose.ts`. Notes are untrusted user content: never
   put note text into `v-html` any other way, and never loosen `lib/sanitize.ts`
   without a test for what it lets through.
+- **Every word of the interface goes through `lib/i18n.ts`:** `t("key")`,
+  `plural("key", n)` for a counted noun, `formatInstant` for a date. The
+  catalogues are `locales/en.ts` (the shape), `uk.ts` and `cs.ts` (typed
+  against it, so a missing key does not compile). The language is a `locale`
+  cookie, chosen in the header. Add a string to all three.
 - Use Nuxt UI components and Tailwind classes. There is no Nuxt here: no
   `useFetch`, `useState`, auto-imported `$fetch`, or `#app`.
 - **The look is the family's, Forma's, in violet.** That means Nunito, slate

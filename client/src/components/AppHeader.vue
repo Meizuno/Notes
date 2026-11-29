@@ -9,8 +9,10 @@ import { RouterLink, useRoute } from "vue-router";
 import { useAuth } from "../composables/useAuth";
 import { useSidebar } from "../composables/useSidebar";
 import { useVault } from "../composables/useVault";
+import { t } from "../lib/i18n";
 import ApiTokens from "./ApiTokens.vue";
 import BrandMark from "./BrandMark.vue";
+import LanguagePicker from "./LanguagePicker.vue";
 
 const { user, loggedIn, logout, signIn } = useAuth();
 const route = useRoute();
@@ -39,7 +41,7 @@ const userMenuItems = computed(() => [
   ],
   [
     {
-      label: "API tokens",
+      label: t("header.apiTokens"),
       icon: "i-lucide-key-round",
       onSelect: () => {
         tokensOpen.value = true;
@@ -48,7 +50,7 @@ const userMenuItems = computed(() => [
   ],
   [
     {
-      label: "Log out",
+      label: t("header.logOut"),
       icon: "i-lucide-log-out",
       color: "error" as const,
       onSelect: signOut,
@@ -67,7 +69,7 @@ const userMenuItems = computed(() => [
         icon="i-lucide-panel-left"
         variant="ghost"
         color="neutral"
-        aria-label="Toggle navigation"
+        :aria-label="t('header.toggleNavigation')"
         @click="toggleSidebar"
       />
       <RouterLink to="/" class="flex min-w-0 items-center gap-2 rounded-full transition-opacity hover:opacity-85">
@@ -77,16 +79,18 @@ const userMenuItems = computed(() => [
 
       <div class="flex-1" />
 
+      <LanguagePicker />
+
       <template v-if="loggedIn">
-        <UButton to="/new" icon="i-lucide-plus" color="primary" aria-label="New note">
-          <span class="hidden sm:inline">New note</span>
+        <UButton to="/new" icon="i-lucide-plus" color="primary" :aria-label="t('header.newNote')">
+          <span class="hidden sm:inline">{{ t("header.newNote") }}</span>
         </UButton>
 
         <UDropdownMenu :items="userMenuItems" :content="{ align: 'end' }" :ui="{ content: 'w-60' }">
           <button
             type="button"
             class="flex items-center gap-2 rounded-full bg-default/80 p-1 shadow-[0_4px_12px_-8px_rgb(30_60_90/0.4)] transition-colors hover:bg-default sm:pr-3 dark:bg-elevated/70 dark:shadow-none dark:ring-1 dark:ring-white/6"
-            aria-label="Account menu"
+            :aria-label="t('header.accountMenu')"
           >
             <UAvatar :src="user?.picture || undefined" :alt="user?.name ?? user?.email ?? undefined" size="sm" />
             <span class="hidden max-w-32 truncate text-sm font-bold text-highlighted sm:block">{{ firstName }}</span>
@@ -97,7 +101,7 @@ const userMenuItems = computed(() => [
         <ApiTokens v-model:open="tokensOpen" />
       </template>
 
-      <UButton v-else icon="i-lucide-log-in" label="Log in" color="primary" @click="signIn(route.fullPath)" />
+      <UButton v-else icon="i-lucide-log-in" :label="t('header.logIn')" color="primary" @click="signIn(route.fullPath)" />
     </div>
   </header>
 </template>

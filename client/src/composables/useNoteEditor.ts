@@ -2,6 +2,7 @@ import { ref } from "vue";
 import { useRouter } from "vue-router";
 
 import { api } from "../lib/api";
+import { t } from "../lib/i18n";
 import type { Note } from "../lib/types";
 import { useConfirm } from "./useConfirm";
 import { useNoteForm } from "./useNoteForm";
@@ -52,9 +53,9 @@ export function useNoteEditor(id: string) {
 
   async function deleteNote() {
     const ok = await confirm({
-      title: "Delete note?",
-      description: "This note will be removed. This cannot be undone.",
-      confirmLabel: "Delete",
+      title: t("note.deleteTitle"),
+      description: t("note.deleteDescription"),
+      confirmLabel: t("confirm.delete"),
     });
     if (!ok) return;
     await api.deleteNote(id);

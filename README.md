@@ -17,6 +17,8 @@ read, create, edit and delete notes.
 - **Visibility** is per note: `PRIVATE`, `PROTECTED` or `PUBLIC`. A note can
   also be shared by link.
 - **Public notes** are pre-rendered for search engines.
+- **The interface** speaks English, Ukrainian and Czech: the browser's language
+  at first, then whichever is picked in the header.
 - **ai-chat** reads and writes the vault through an MCP endpoint, with a
   personal API token.
 

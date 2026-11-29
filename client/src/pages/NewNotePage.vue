@@ -7,6 +7,7 @@ import { useNoteForm } from "../composables/useNoteForm";
 import { useVault } from "../composables/useVault";
 import { api } from "../lib/api";
 import { setHead } from "../lib/head";
+import { t } from "../lib/i18n";
 
 const route = useRoute();
 const router = useRouter();
@@ -47,7 +48,7 @@ async function save() {
       v-model:visibility="visibility"
       v-model:shared="isShared"
       :saving="saving"
-      submit-label="Save note"
+      :submit-label="t('editor.saveNote')"
       @submit="save"
       @cancel="router.push('/')"
     />

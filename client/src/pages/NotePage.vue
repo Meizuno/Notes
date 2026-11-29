@@ -10,6 +10,7 @@ import { useNoteEditor } from "../composables/useNoteEditor";
 import { api } from "../lib/api";
 import { withBase } from "../lib/base";
 import { setHead, siteOrigin } from "../lib/head";
+import { formatInstant, t } from "../lib/i18n";
 import type { Note } from "../lib/types";
 
 const route = useRoute();
@@ -99,17 +100,13 @@ async function copyLink() {
   const base = siteUrl || window.location.origin;
   try {
     await navigator.clipboard.writeText(`${base}${withBase(`/${noteMeta.value?.slug ?? id}`)}`);
-    toast.add({ title: "Link copied", icon: "i-lucide-check", color: "success" });
+    toast.add({ title: t("note.linkCopied"), icon: "i-lucide-check", color: "success" });
   } catch {
-    toast.add({ title: "Copy failed", description: "Clipboard unavailable", color: "error" });
+    toast.add({ title: t("note.copyFailed"), description: t("note.clipboardUnavailable"), color: "error" });
   }
 }
 
-const formattedDate = computed(() =>
-  noteMeta.value
-    ? new Date(noteMeta.value.updated_at).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" })
-    : "",
-);
+const formattedDate = computed(() => (noteMeta.value ? formatInstant(noteMeta.value.updated_at) : ""));
 
 // The folder path as a breadcrumb over the title.
 const crumbs = computed(() => noteMeta.value?.folder?.split("/").filter(Boolean) ?? []);
@@ -117,11 +114,15 @@ const crumbs = computed(() => noteMeta.value?.folder?.split("/").filter(Boolean)
 // Who can read it, said under the title — the same three tiers the editor
 // offers, in its words.
 const VISIBILITY = {
-  PRIVATE: { label: "Private", icon: "i-lucide-lock", color: "neutral" },
-  PROTECTED: { label: "Protected", icon: "i-lucide-users", color: "neutral" },
-  PUBLIC: { label: "Public", icon: "i-lucide-globe", color: "primary" },
+  PRIVATE: { icon: "i-lucide-lock", color: "neutral" },
+  PROTECTED: { icon: "i-lucide-users", color: "neutral" },
+  PUBLIC: { icon: "i-lucide-globe", color: "primary" },
 } as const;
-const tier = computed(() => (noteMeta.value ? VISIBILITY[noteMeta.value.visibility] : null));
+const tier = computed(() => {
+  if (!noteMeta.value) return null;
+  const visibility = noteMeta.value.visibility;
+  return { ...VISIBILITY[visibility], label: t(`visibility.${visibility}.label`) };
+});
 </script>
 
 <template>
@@ -137,7 +138,7 @@ const tier = computed(() => (noteMeta.value ? VISIBILITY[noteMeta.value.visibili
       v-model:visibility="visibility"
       v-model:shared="isShared"
       :saving="saving"
-      submit-label="Save"
+      :submit-label="t('editor.save')"
       @submit="onSave"
       @cancel="editing = false"
     />
@@ -146,9 +147,9 @@ const tier = computed(() => (noteMeta.value ? VISIBILITY[noteMeta.value.visibili
     <template v-else-if="loaded">
       <div v-if="!noteMeta" class="surface flex flex-col items-center gap-3 px-6 py-16 text-center">
         <UIcon name="i-lucide-file-question" class="size-10 text-dimmed" />
-        <p class="text-lg font-extrabold text-highlighted">Note not found.</p>
-        <p class="max-w-xs text-sm text-muted">It may have been deleted, or it is not shared with you.</p>
-        <UButton to="/" icon="i-lucide-arrow-left" label="Back to the graph" color="neutral" variant="soft" class="mt-2" />
+        <p class="text-lg font-extrabold text-highlighted">{{ t("note.notFound") }}</p>
+        <p class="max-w-xs text-sm text-muted">{{ t("note.notFoundHint") }}</p>
+        <UButton to="/" icon="i-lucide-arrow-left" :label="t('notFound.back')" color="neutral" variant="soft" class="mt-2" />
       </div>
 
       <article v-else>
@@ -156,7 +157,7 @@ const tier = computed(() => (noteMeta.value ? VISIBILITY[noteMeta.value.visibili
           <nav
             v-if="crumbs.length"
             class="mb-1.5 flex flex-wrap items-center gap-1 text-sm font-bold text-muted"
-            aria-label="Folder"
+            :aria-label="t('note.folder')"
           >
             <UIcon name="i-lucide-folder" class="size-4 text-dimmed" />
             <template v-for="(part, i) in crumbs" :key="i">
@@ -175,7 +176,7 @@ const tier = computed(() => (noteMeta.value ? VISIBILITY[noteMeta.value.visibili
                 icon="i-lucide-link"
                 variant="soft"
                 color="neutral"
-                aria-label="Copy link"
+                :aria-label="t('note.copyLink')"
                 @click="copyLink"
               />
               <template v-if="loggedIn">
@@ -183,11 +184,11 @@ const tier = computed(() => (noteMeta.value ? VISIBILITY[noteMeta.value.visibili
                   icon="i-lucide-pencil"
                   variant="soft"
                   color="neutral"
-                  aria-label="Edit note"
+                  :aria-label="t('note.edit')"
                   :loading="loadingEdit"
                   @click="startEdit"
                 />
-                <UButton icon="i-lucide-trash-2" variant="soft" color="error" aria-label="Delete note" @click="deleteNote" />
+                <UButton icon="i-lucide-trash-2" variant="soft" color="error" :aria-label="t('note.delete')" @click="deleteNote" />
               </template>
             </div>
           </div>
@@ -204,12 +205,12 @@ const tier = computed(() => (noteMeta.value ? VISIBILITY[noteMeta.value.visibili
             <UBadge
               v-if="noteMeta.is_shared && noteMeta.visibility !== 'PUBLIC'"
               icon="i-lucide-link"
-              label="Shared link"
+              :label="t('note.sharedLink')"
               color="neutral"
               variant="soft"
               class="font-bold"
             />
-            <span>Updated {{ formattedDate }}</span>
+            <span>{{ t("note.updated", { date: formattedDate }) }}</span>
           </div>
 
           <p v-if="noteMeta.description" class="mt-3 text-base leading-relaxed text-toned">
