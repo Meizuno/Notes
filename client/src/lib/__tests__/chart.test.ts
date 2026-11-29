@@ -50,13 +50,13 @@ describe("a bar chart", () => {
       "Feb9055",
       "Mar14030",
     ]);
-    expect(figure.querySelector("summary")!.textContent).toBe(CHART_LABELS.data);
+    expect(figure.querySelector("summary")!.textContent).toBe(fillText(CHART_LABELS.data));
   });
 
   it("is an image to a screen reader, named by its title and what it shows", () => {
     const svg = draw(EXPENSES).querySelector("svg")!;
     const name = `Expenses by month: ${fillText(CHART_LABELS.summaryBy, {
-      type: CHART_LABELS.types.bar,
+      type: fillText(CHART_LABELS.types.bar),
       series: "Food, Transport",
       label: "Month",
     })}`;
@@ -217,7 +217,7 @@ describe("a block that is not a chart", () => {
     const host = draw(source);
     const box = host.firstElementChild!;
     expect(box.className).toBe(PROSE.chartError);
-    expect(box.textContent).toContain(CHART_ERRORS.heading);
+    expect(box.textContent).toContain(fillText(CHART_ERRORS.heading));
     expect(box.textContent).toContain(fillText(CHART_ERRORS.notNumber, { line: 3, value: "lots" }));
     expect(box.querySelector("pre code")!.textContent).toBe(source);
     expect(host.querySelector("figure")).toBeNull();

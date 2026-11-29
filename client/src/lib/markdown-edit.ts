@@ -127,9 +127,9 @@ function codeBlock(text: string, lo: number, hi: number): TextEdit {
 }
 
 // What a new chart starts as: a bar chart with a little data to overwrite
-// (lib/chart-spec.ts has the syntax).
-const CHART_TITLE = "Chart title";
-const CHART_DATA = "Month, Series A, Series B\nJan, 3, 5\nFeb, 4, 2\nMar, 6, 4";
+// (lib/chart-spec.ts has the syntax), in the interface's language.
+const chartTitle = () => t("editor.sample.chartTitle");
+const chartData = () => t("editor.sample.chartData");
 
 /**
  * A ```chart block at the selection, its title selected to be typed over.
@@ -137,13 +137,14 @@ const CHART_DATA = "Month, Series A, Series B\nJan, 3, 5\nFeb, 4, 2\nMar, 6, 4";
  * chart — and a sample stands in when nothing is selected.
  */
 function chartBlock(text: string, lo: number, hi: number): TextEdit {
-  const data = text.slice(lo, hi).replace(/\s+$/, "") || CHART_DATA;
+  const data = text.slice(lo, hi).replace(/\s+$/, "") || chartData();
+  const title = chartTitle();
   const before = lo > 0 && text[lo - 1] !== "\n" ? "\n" : "";
   const after = hi < text.length && text[hi] !== "\n" ? "\n" : "";
   const open = `${before}\`\`\`chart\ntype: bar\ntitle: `;
-  const block = `${open}${CHART_TITLE}\n${data}\n\`\`\`${after}`;
+  const block = `${open}${title}\n${data}\n\`\`\`${after}`;
   const start = lo + open.length;
-  return { text: text.slice(0, lo) + block + text.slice(hi), start, end: start + CHART_TITLE.length };
+  return { text: text.slice(0, lo) + block + text.slice(hi), start, end: start + title.length };
 }
 
 /** The whole lines the selection touches: [first line's start, last line's end). */

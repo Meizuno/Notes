@@ -53,7 +53,7 @@ describe("a chart block's settings", () => {
   });
 
   it("need a type, one of the five", () => {
-    expect(error("title: x\nA, B\na, 1")).toBe(CHART_ERRORS.noType);
+    expect(error("title: x\nA, B\na, 1")).toBe(fillText(CHART_ERRORS.noType));
     expect(error("type: donut\nA, B\na, 1")).toBe(fillText(CHART_ERRORS.unknownType, { type: "donut" }));
   });
 
@@ -116,9 +116,9 @@ describe("a chart block's CSV", () => {
   });
 
   it("says what is missing: data, rows, a value column, a column's name", () => {
-    expect(error("type: bar")).toBe(CHART_ERRORS.noData);
-    expect(error("type: bar\n\n")).toBe(CHART_ERRORS.noData);
-    expect(error("type: bar\nMonth, Food")).toBe(CHART_ERRORS.noRows);
+    expect(error("type: bar")).toBe(fillText(CHART_ERRORS.noData));
+    expect(error("type: bar\n\n")).toBe(fillText(CHART_ERRORS.noData));
+    expect(error("type: bar\nMonth, Food")).toBe(fillText(CHART_ERRORS.noRows));
     expect(error("type: bar\nMonth\nJan")).toBe(fillText(CHART_ERRORS.noSeries, { line: 2 }));
     expect(error("type: bar\nMonth, Food, \nJan, 1, 2")).toBe(
       fillText(CHART_ERRORS.unnamedColumn, { line: 2, column: 3 }),
@@ -174,7 +174,7 @@ describe("a pie", () => {
 
   it("cannot draw a negative slice, nor nothing at all", () => {
     expect(error("type: pie\nX, Y\na, 3\nb, -1")).toBe(fillText(CHART_ERRORS.negativeSlice, { line: 4, value: "-1" }));
-    expect(error("type: pie\nX, Y\na, 0\nb, 0")).toBe(CHART_ERRORS.emptyPie);
+    expect(error("type: pie\nX, Y\na, 0\nb, 0")).toBe(fillText(CHART_ERRORS.emptyPie));
     expect(chart("type: pie\nX, Y\na, 0\nb, 2").series[0]!.values).toEqual([0, 2]);
   });
 });
@@ -192,5 +192,19 @@ describe("the error texts", () => {
       "type: bar\nMonth, Food\nJan, 1, 2",
     ];
     for (const s of sources) expect(error(s)).not.toMatch(/\{\w+\}/);
+  });
+});
+
+describe("in the page's language", () => {
+  it("says what is wrong in Ukrainian and Czech too", async () => {
+    const { setLocale } = await import("../i18n");
+    try {
+      setLocale("uk");
+      expect(error("type: donut\nA, B\na, 1")).toBe("Невідомий тип графіка «donut». Можна line, bar, area, pie або scatter.");
+      setLocale("cs");
+      expect(error("type: bar\nA, B\na, lots")).toBe("Řádek 3: „lots“ není číslo.");
+    } finally {
+      setLocale("en");
+    }
   });
 });

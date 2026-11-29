@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Token } from "marked";
 
 import { drawChart } from "../chart";
-import { CHART_ERRORS } from "../chart-spec";
+import { CHART_ERRORS, fillText } from "../chart-spec";
 import { loadHighlight, type Highlight } from "../highlight";
 import {
   codeInfos,
@@ -511,7 +511,7 @@ describe("chart blocks", () => {
   it("that are wrong say so over their source, with the source's copy button, and the note goes on", () => {
     const host = dom("```chart\ntype: bar\n```\n\nAfter.", { chart: drawChart });
     const box = host.querySelector(`.${PROSE.chartError.split(" ")[0]}`)!;
-    expect(box.textContent).toContain(CHART_ERRORS.noData);
+    expect(box.textContent).toContain(fillText(CHART_ERRORS.noData));
     expect(box.querySelector("pre")!.textContent).toBe("type: bar");
     expect(box.querySelector("[data-kb-copy]")).not.toBeNull();
     expect(host.textContent).toContain("After.");

@@ -21,6 +21,8 @@
 // Nothing here touches the DOM or d3, so it is quick to test — and it ships in
 // the chart's own chunk, which a note without a chart never loads.
 
+import { t } from "./i18n";
+
 export const CHART_TYPES = ["line", "bar", "area", "pie", "scatter"] as const;
 export type ChartType = (typeof CHART_TYPES)[number];
 
@@ -32,47 +34,50 @@ export type ChartType = (typeof CHART_TYPES)[number];
 export const MAX_SERIES = 6;
 
 /**
- * What a reader is told when a block cannot be drawn. One object, in English,
- * so the texts can move into the interface's translations as they are;
- * `{name}` marks a value filled in by `fillText`.
+ * What a reader is told when a block cannot be drawn, and the other words a
+ * chart says: keys of the interface's catalogues (locales/*.ts, `chart`), so
+ * a chart speaks the language the page is read in. `{name}` marks a value
+ * `fillText` fills in.
  */
-export const CHART_ERRORS = {
-  heading: "This chart can't be drawn",
-  noType: 'Say which chart to draw with a "type:" line: line, bar, area, pie or scatter.',
-  unknownType: 'Unknown chart type "{type}". Use line, bar, area, pie or scatter.',
-  unknownSetting: 'Line {line}: unknown setting "{key}". The settings are type, title, stacked and unit.',
-  badStacked: 'Line {line}: "stacked" is true or false, not "{value}".',
-  noData: "There is no data. Add a header row naming the columns, then a row of values per line.",
-  noRows: "The header row has no rows of values under it.",
-  noSeries: "Line {line}: the header row needs a label column and at least one column of values.",
-  unnamedColumn: "Line {line}: column {column} of the header row has no name.",
-  badQuote: "Line {line}: a quoted cell is not closed, or has text after its closing quote.",
-  rowLength: "Line {line} has {found} cells, but the header row has {expected}.",
-  notNumber: 'Line {line}: "{value}" is not a number.',
-  tooManySeries: "A chart draws at most {max} series; this one has {count}.",
-  tooManySlices: "A pie draws at most {max} slices; this one has {count}. A bar chart fits more.",
-  negativeSlice: 'Line {line}: a pie cannot draw a negative value ("{value}").',
-  emptyPie: "A pie needs at least one value above zero.",
-  drawFailed: "Something in this block kept it from being drawn.",
-} as const;
+const ERROR_KEYS = [
+  "heading",
+  "noType",
+  "unknownType",
+  "unknownSetting",
+  "badStacked",
+  "noData",
+  "noRows",
+  "noSeries",
+  "unnamedColumn",
+  "badQuote",
+  "rowLength",
+  "notNumber",
+  "tooManySeries",
+  "tooManySlices",
+  "negativeSlice",
+  "emptyPie",
+  "drawFailed",
+] as const;
+export const CHART_ERRORS = Object.fromEntries(ERROR_KEYS.map((k) => [k, `chart.errors.${k}`])) as {
+  readonly [K in (typeof ERROR_KEYS)[number]]: string;
+};
 
-/** The other words a chart says: its accessible summary and the data table's toggle. */
 export const CHART_LABELS = {
   types: {
-    line: "Line chart",
-    bar: "Bar chart",
-    area: "Area chart",
-    pie: "Pie chart",
-    scatter: "Scatter chart",
+    line: "chart.types.line",
+    bar: "chart.types.bar",
+    area: "chart.types.area",
+    pie: "chart.types.pie",
+    scatter: "chart.types.scatter",
   },
-  summary: "{type} of {series}",
-  summaryBy: "{type} of {series} by {label}",
-  data: "Data",
+  summary: "chart.summary",
+  summaryBy: "chart.summaryBy",
+  data: "chart.data",
 } as const satisfies { types: Record<ChartType, string>; [key: string]: unknown };
 
-/** A text with its `{name}` placeholders filled in. */
-export function fillText(template: string, values: Record<string, string | number>): string {
-  return template.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
+/** A catalogue text in the page's language, its `{name}` placeholders filled. */
+export function fillText(key: string, values: Record<string, string | number> = {}): string {
+  return t(key, values);
 }
 
 export interface ChartSeries {

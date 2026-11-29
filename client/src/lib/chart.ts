@@ -110,7 +110,7 @@ function barPath(x: number, w: number, base: number, end: number, rounded: boole
 
 /** What the chart is, for a screen reader and the picture's own <title>. */
 function summary(chart: Chart): string {
-  const type = CHART_LABELS.types[chart.type];
+  const type = fillText(CHART_LABELS.types[chart.type]);
   const series = chart.series.map((s) => s.name).join(", ");
   const text = chart.label
     ? fillText(CHART_LABELS.summaryBy, { type, series, label: chart.label })
@@ -400,7 +400,7 @@ function legend(entries: { name: string; value?: string }[]): HTMLElement {
 /** The numbers behind the picture, as a table one click away: for a reader who wants them, and for colours too alike to tell apart. */
 function dataTable(chart: Chart): HTMLElement {
   const details = html("details", PROSE.chartData);
-  details.append(html("summary", undefined, CHART_LABELS.data));
+  details.append(html("summary", undefined, fillText(CHART_LABELS.data)));
   const table = html("table");
   const head = html("tr");
   head.append(html("th", undefined, chart.label));
@@ -446,7 +446,7 @@ function errorBox(message: string, source: string): HTMLElement {
   const box = html("div", PROSE.chartError);
   const heading = html("div", PROSE.chartErrorHeading);
   heading.innerHTML = WARNING_ICON;
-  heading.append(CHART_ERRORS.heading);
+  heading.append(fillText(CHART_ERRORS.heading));
   const pre = html("pre");
   pre.append(html("code", undefined, source.replace(/\n$/, "")));
   box.append(heading, html("div", PROSE.chartErrorText, message), pre);
@@ -464,6 +464,6 @@ export function drawChart(source: string): string {
   try {
     return figure(parsed.chart).outerHTML;
   } catch {
-    return errorBox(CHART_ERRORS.drawFailed, source).outerHTML;
+    return errorBox(fillText(CHART_ERRORS.drawFailed), source).outerHTML;
   }
 }
