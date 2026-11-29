@@ -6,8 +6,10 @@ boolean. Unknown keys are dropped, as a zod object drops them.
 """
 
 import math
+from collections.abc import Iterable
 from typing import Annotated, Any, Literal
 
+import orjson
 from pydantic import (
     BaseModel,
     BeforeValidator,
@@ -19,7 +21,7 @@ from pydantic import (
 )
 
 from notes.shared.text import iso, js_length, trim
-from notes.vault.graph import Graph, GraphNode
+from notes.vault.graph import Graph
 from notes.vault.models import UNSET, Note, NoteSummary, Unset, Visibility
 
 VisibilityName = Literal["PRIVATE", "PROTECTED", "PUBLIC"]
@@ -168,83 +170,67 @@ class DeletedResponse(BaseModel):
     deleted: str
 
 
-class TreeEntryResponse(BaseModel):
-    id: str
-    slug: str
-    title: str
-    folder: str | None
-    created_at: str
-
-    @classmethod
-    def from_domain(cls, note: NoteSummary) -> "TreeEntryResponse":
-        return cls(
-            id=note.id,
-            slug=note.slug,
-            title=note.title,
-            folder=note.folder,
-            created_at=iso(note.created_at),
-        )
-
-
-class FolderNodeResponse(BaseModel):
-    id: str
-    title: str
-    type: Literal["folder"]
-    folder: str | None
-    links: int
-
-
-class NoteNodeResponse(BaseModel):
-    """A note node carries `slug`, which drives its /<slug> link; a folder
-    node has no such key at all — not a null."""
-
-    id: str
-    slug: str
-    title: str
-    type: Literal["note"]
-    folder: str | None
-    links: int
-
-
 class EdgeResponse(BaseModel):
+    """An edge of the graph, as the prompt endpoint still models it."""
+
     source: str
     target: str
 
 
-GraphNodeResponse = Annotated[
-    NoteNodeResponse | FolderNodeResponse, Field(discriminator="type")
-]
+# The tree and the graph are written as plain dicts by orjson, not through a
+# pydantic model per entry. They are the two largest answers — one entry per
+# visible note — and for a vault of a couple of thousand notes the models and
+# their validation were most of the request's CPU (40 to 55 ms a request, against
+# ~5 now). The shapes are a handful of plain fields; the key order below is
+# the contract's, and tests/vault/test_wire_shapes.py holds it to the models
+# these replaced.
 
 
-def node_response(node: GraphNode) -> NoteNodeResponse | FolderNodeResponse:
-    if node.type == "note":
-        return NoteNodeResponse(
-            id=node.id,
-            slug=node.slug or "",
-            title=node.title,
-            type="note",
-            folder=node.folder,
-            links=node.links,
-        )
-    return FolderNodeResponse(
-        id=node.id,
-        title=node.title,
-        type="folder",
-        folder=node.folder,
-        links=node.links,
+def tree_json(notes: Iterable[NoteSummary]) -> bytes:
+    """GET /api/notes/tree: `[{id, slug, title, folder, created_at}]`."""
+    return orjson.dumps(
+        [
+            {
+                "id": note.id,
+                "slug": note.slug,
+                "title": note.title,
+                "folder": note.folder,
+                "created_at": iso(note.created_at),
+            }
+            for note in notes
+        ]
     )
 
 
-class GraphResponse(BaseModel):
-    nodes: list[GraphNodeResponse]
-    edges: list[EdgeResponse]
-
-    @classmethod
-    def from_domain(cls, graph: Graph) -> "GraphResponse":
-        return cls(
-            nodes=[node_response(node) for node in graph.nodes],
-            edges=[EdgeResponse(source=e.source, target=e.target) for e in graph.edges],
-        )
+def graph_json(graph: Graph) -> bytes:
+    """GET /api/graph: `{nodes, edges}`. A note node carries `slug`, which
+    drives its /<slug> link; a folder node has no such key at all — not a
+    null."""
+    nodes: list[dict[str, object]] = []
+    for node in graph.nodes:
+        if node.type == "note":
+            nodes.append(
+                {
+                    "id": node.id,
+                    "slug": node.slug or "",
+                    "title": node.title,
+                    "type": "note",
+                    "folder": node.folder,
+                    "links": node.links,
+                }
+            )
+        else:
+            nodes.append(
+                {
+                    "id": node.id,
+                    "title": node.title,
+                    "type": "folder",
+                    "folder": node.folder,
+                    "links": node.links,
+                }
+            )
+    edges = [{"source": edge.source, "target": edge.target} for edge in graph.edges]
+    return orjson.dumps({"nodes": nodes, "edges": edges})
 
 
 def visibility_of(name: VisibilityName | Unset | None) -> Visibility | Unset:

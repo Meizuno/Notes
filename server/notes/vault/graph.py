@@ -74,12 +74,16 @@ def build_graph(notes: Iterable[NoteSummary]) -> Graph:
     graph = Graph()
 
     # Every folder path referenced by any note, ancestors included, in the
-    # order first seen — a dict is the ordered set JavaScript's Set was.
+    # order first seen — a dict is the ordered set JavaScript's Set was. Each
+    # distinct folder is split once, however many notes share it.
     paths: dict[str, None] = {}
+    seen_folders: set[str] = set()
     for note in notes:
-        if not note.folder:
+        folder = note.folder
+        if not folder or folder in seen_folders:
             continue
-        for path in ancestor_paths(note.folder):
+        seen_folders.add(folder)
+        for path in ancestor_paths(folder):
             paths.setdefault(path, None)
 
     for path in paths:
@@ -102,20 +106,22 @@ def build_graph(notes: Iterable[NoteSummary]) -> Graph:
             )
         )
 
+    # Degrees are counted as the edges are made, rather than in a second pass.
+    degree: dict[str, int] = {}
     for note in notes:
         if note.folder:
-            graph.edges.append(GraphEdge(source=note.id, target=folder_id(note.folder)))
+            target = folder_id(note.folder)
+            graph.edges.append(GraphEdge(source=note.id, target=target))
+            degree[note.id] = degree.get(note.id, 0) + 1
+            degree[target] = degree.get(target, 0) + 1
     for path in paths:
         parent = parent_of(path)
         if parent is not None:
-            graph.edges.append(
-                GraphEdge(source=folder_id(path), target=folder_id(parent))
-            )
+            source, target = folder_id(path), folder_id(parent)
+            graph.edges.append(GraphEdge(source=source, target=target))
+            degree[source] = degree.get(source, 0) + 1
+            degree[target] = degree.get(target, 0) + 1
 
-    degree: dict[str, int] = {}
-    for edge in graph.edges:
-        degree[edge.source] = degree.get(edge.source, 0) + 1
-        degree[edge.target] = degree.get(edge.target, 0) + 1
     for node in graph.nodes:
         node.links = degree.get(node.id, 0)
     return graph
