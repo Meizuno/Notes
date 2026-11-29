@@ -260,6 +260,28 @@ class TestTheHead:
         assert "<s>2</s>" in app
         assert 'alt="pic"' in app
 
+    async def test_a_chart_is_pre_rendered_as_a_table_of_its_numbers(self, spa, pool):
+        await add_note(
+            pool,
+            slug="budget",
+            visibility="PUBLIC",
+            is_shared=True,
+            content=(
+                "# Budget\n\n"
+                "```chart\ntype: bar\ntitle: Expenses <by> month\n"
+                "Month, Food\nJan, 120\n```\n\n"
+                "```chart\ntype: bar\nMonth, Food\nJan, lots\n```\n"
+            ),
+        )
+        app = _app((await spa.get("/budget")).text)
+        assert (
+            "<table><caption>Expenses &lt;by&gt; month</caption>"
+            "<thead><tr><th>Month</th><th>Food</th></tr></thead>"
+            "<tbody><tr><td>Jan</td><td>120</td></tr></tbody></table>"
+        ) in app
+        # A block that is not a chart is the code it was.
+        assert '<code class="language-chart">type: bar\nMonth, Food\nJan, lots' in app
+
 
 class TestRobotsAndSitemap:
     async def test_robots(self, spa):
