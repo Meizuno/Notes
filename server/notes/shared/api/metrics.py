@@ -1,4 +1,5 @@
-"""What VictoriaMetrics scrapes: how long each route takes, and the process.
+"""What VictoriaMetrics scrapes: how long each route takes, each MCP tool
+call, and the process.
 
 Forma's, as it is: the same names and labels, so the Apps dashboard in
 Grafana reads notes the way it reads Forma and English.
@@ -126,7 +127,7 @@ class _ServerProcesses(Collector):
 
 
 class Metrics:
-    """The registry, and the one histogram the server writes to itself.
+    """The registry, and the two histograms the server writes to itself.
 
     CPU seconds and resident memory per container come from here, and
     nothing else in the stack measures them — node-exporter only sees the
@@ -152,6 +153,19 @@ class Metrics:
             # histogram as well would print them twice.
             registry=None if self._shared else self.registry,
         )
+        # /api/mcp is one route whatever is called through it; this is the
+        # time of each call inside it, by the tool it ran.
+        self._tools = Histogram(
+            "mcp_tool_duration_seconds",
+            "Time an MCP tool call takes, from the call to its result, by tool.",
+            ("tool", "outcome"),
+            buckets=_BUCKETS,
+            registry=None if self._shared else self.registry,
+        )
+
+    def observe_tool(self, tool: str, outcome: str, seconds: float) -> None:
+        """One tool call: see mcp/server.py for the tool and outcome labels."""
+        self._tools.labels(tool, outcome).observe(seconds)
 
     def observe(self, scope: Scope, status: int, seconds: float) -> None:
         route = route_of(scope)
