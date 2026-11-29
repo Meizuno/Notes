@@ -1,5 +1,6 @@
 """The migrations: idempotent, safe to race, and — the one that matters most —
-000001 is a no-op on the database Prisma made.
+000001 is a no-op on the database Prisma made: what changes it after that is
+the later migrations, and only what they say they add.
 
 tests/fixtures/prisma/ holds the six migration files the Nuxt app's Prisma
 applied to production, verbatim. Replaying them builds that database here,
@@ -17,6 +18,8 @@ from notes.shared.migrations import MIGRATIONS_DIR, migrate
 pytestmark = pytest.mark.usefixtures("pool")
 
 PRISMA = Path(__file__).resolve().parents[1] / "fixtures" / "prisma"
+
+LATEST = 3
 
 # `\d+ notes` of the production copy, as information_schema reads it.
 EXPECTED_COLUMNS = [
@@ -38,6 +41,15 @@ EXPECTED_COLUMNS = [
 def _index(name: str, method: str, column: str, *, unique: bool = False) -> str:
     kind = "UNIQUE INDEX" if unique else "INDEX"
     return f"CREATE {kind} {name} ON public.notes USING {method} ({column})"
+
+
+# What 000003 adds to the notes table: the full-text search vector.
+SEARCH_COLUMN = ("search_vector", "tsvector", None, None, "YES", None)
+
+
+def _with_search(indexes: dict[str, str]) -> dict[str, str]:
+    name = "notes_search_vector_idx"
+    return indexes | {name: _index(name, "gin", "search_vector")}
 
 
 EXPECTED_INDEXES = {
@@ -106,10 +118,10 @@ async def _fresh_schema(pool: asyncpg.Pool) -> None:
 
 
 class TestTheBaseline:
-    async def test_builds_exactly_the_prisma_table(self, pool):
+    async def test_builds_the_prisma_table_and_its_search_vector(self, pool):
         columns, indexes, enum, extension = await _catalog(pool)
-        assert columns == EXPECTED_COLUMNS
-        assert indexes == EXPECTED_INDEXES
+        assert columns == [*EXPECTED_COLUMNS, SEARCH_COLUMN]
+        assert indexes == _with_search(EXPECTED_INDEXES)
         assert enum == "PRIVATE,PROTECTED,PUBLIC"
         assert extension == 1
 
@@ -131,12 +143,22 @@ class TestTheBaseline:
             """
         )
         before = await _catalog(pool)
-        rows_before = await pool.fetch("SELECT * FROM notes ORDER BY slug")
+        before_columns, before_indexes = await _columns(pool), await _indexes(pool)
+        prisma_columns = ", ".join(column[0] for column in EXPECTED_COLUMNS)
+        rows = f"SELECT {prisma_columns} FROM notes ORDER BY slug"
+        rows_before = await pool.fetch(rows)
 
-        assert await migrate(pool, MIGRATIONS_DIR) == 2
+        assert await migrate(pool, MIGRATIONS_DIR) == LATEST
 
-        assert await _catalog(pool) == before
-        assert await pool.fetch("SELECT * FROM notes ORDER BY slug") == rows_before
+        columns, indexes, *rest = await _catalog(pool)
+        assert columns == [*before_columns, SEARCH_COLUMN]
+        assert indexes == _with_search(before_indexes)
+        assert rest == list(before[2:])
+        assert await pool.fetch(rows) == rows_before
+        # The vector is worked out for the notes that were there already.
+        assert await pool.fetchval(
+            "SELECT array_agg(slug) FROM notes WHERE search_vector @@ 'body'::tsquery"
+        ) == ["a"]
         # Prisma's bookkeeping is left exactly where it was.
         assert await pool.fetchval("SELECT count(*) FROM _prisma_migrations") == 1
         # And the app's own tables are there beside it.
@@ -155,7 +177,7 @@ class TestTheBaseline:
 class TestTheRunner:
     async def test_running_it_again_changes_nothing(self, pool):
         before = await pool.fetchval("SELECT version FROM schema_migrations")
-        assert await migrate(pool, MIGRATIONS_DIR) == before == 2
+        assert await migrate(pool, MIGRATIONS_DIR) == before == LATEST
         assert not await pool.fetchval("SELECT dirty FROM schema_migrations")
 
     async def test_two_migrators_at_once_do_not_collide(self, pool):
@@ -163,7 +185,7 @@ class TestTheRunner:
         results = await asyncio.gather(
             *(migrate(pool, MIGRATIONS_DIR) for _ in range(3))
         )
-        assert results == [2, 2, 2]
+        assert results == [LATEST] * 3
         assert not await pool.fetchval("SELECT dirty FROM schema_migrations")
         assert await pool.fetchval("SELECT count(*) FROM notes") == 0
 

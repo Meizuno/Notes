@@ -11,7 +11,8 @@ class ListNotesCommand:
 
 
 class ListNotesUseCase:
-    """A page of the notes this viewer may see, newest-updated first.
+    """A page of the notes this viewer may see, newest-updated first — or, for
+    a search, the notes with its words, those with them in the title first.
 
     Readable anonymously (PUBLIC only). The search is applied INSIDE the
     visibility scope, never beside it — an authed search once leaked other

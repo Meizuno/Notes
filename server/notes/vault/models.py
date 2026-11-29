@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, StrEnum
@@ -216,28 +217,128 @@ def changes_from(
     )
 
 
+# ── Search ───────────────────────────────────────────────────────────────────
+
+SEARCH_TERMS_MAX: Final = 10
+
+# Trimmed off a term's ends: what a sentence leaves on a word ("postgres,"
+# "(index)" "end."), never what can be part of one — `c++`, `.net`, `#rust`.
+_TERM_EDGES: Final = "\"'«»“”„\u2018\u2019`,;:!?()[]{}<>"
+
+_TERMS: Final = re.compile(r'"([^"]*)"|(\S+)')
+
+
+@dataclass(frozen=True)
+class Term:
+    """One thing a search looks for: a word, or text that must appear as
+    written (`exact`).
+
+    A word is letters and digits only, and finds every word it begins —
+    "kube" finds "Kubernetes". Exact is a "quoted phrase", or a term with
+    anything else in it (`user_id`, `node.js`, `c++`): those characters are
+    the point of it, so it is matched as written, case aside.
+    """
+
+    text: str
+    exact: bool
+
+
+def parse_search(raw: str | None) -> tuple[Term, ...]:
+    """The terms of a search: its words and its "quoted phrases".
+
+    A quote left open is just a character. A term given twice, in any case,
+    counts once; past SEARCH_TERMS_MAX the rest is ignored.
+    """
+    terms: list[Term] = []
+    seen: set[tuple[str, bool]] = set()
+    for phrase, word in _TERMS.findall(raw or ""):
+        if phrase:
+            term = Term(" ".join(phrase.split()), exact=True)
+        else:
+            text = word.strip(_TERM_EDGES).rstrip(".")
+            term = Term(text, exact=not text.isalnum())
+        key = (term.text.casefold(), term.exact)
+        if not term.text or key in seen:
+            continue
+        seen.add(key)
+        terms.append(term)
+        if len(terms) == SEARCH_TERMS_MAX:
+            break
+    return tuple(terms)
+
+
 SNIPPET_LENGTH: Final = 120
 SNIPPET_CONTEXT: Final = 40
+EXCERPTS_MAX: Final = 3
+EXCERPT_CONTEXT: Final = 80
+
+
+def _first(content: str, text: str) -> int:
+    return content.lower().find(text.lower())
 
 
 def make_snippet(content: str, search: str | None = None) -> str | None:
     """The line shown under a title in a list or a search result.
 
-    Search-aware: a window of forty characters either side of the first
-    match, else the first hundred and twenty. None for an empty note.
+    Search-aware: a window of forty characters either side of the first match
+    of any of the search's terms, else the first hundred and twenty. None for
+    an empty note.
     """
     if not content:
         return None
-    if search:
-        index = content.lower().find(search.lower())
-        if index >= 0:
-            start = max(0, index - SNIPPET_CONTEXT)
-            end = min(len(content), index + len(search) + SNIPPET_CONTEXT)
-            return (
-                ("…" if start > 0 else "")
-                + content[start:end]
-                + ("…" if end < len(content) else "")
-            )
+    found = [
+        (index, len(term.text))
+        for term in parse_search(search)
+        if (index := _first(content, term.text)) >= 0
+    ]
+    if found:
+        index, length = min(found)
+        start = max(0, index - SNIPPET_CONTEXT)
+        end = min(len(content), index + length + SNIPPET_CONTEXT)
+        return (
+            ("…" if start > 0 else "")
+            + content[start:end]
+            + ("…" if end < len(content) else "")
+        )
     return trim(content[:SNIPPET_LENGTH]) + (
         "…" if len(content) > SNIPPET_LENGTH else ""
+    )
+
+
+def make_excerpts(content: str, search: str | None = None) -> str | None:
+    """What an agent is shown of a search result, to judge it by without
+    reading the whole note: up to three excerpts, eighty characters either
+    side of a term's first match, in the note's order and joined by " … ".
+
+    A term whose first match is already inside an excerpt adds none. White
+    space is folded, so an excerpt spends its length on words. With nothing
+    matched — the term was in the title — it is the snippet: the beginning.
+    """
+    if not content:
+        return None
+    spans: list[tuple[int, int]] = []
+    for term in parse_search(search):
+        index = _first(content, term.text)
+        if index < 0 or any(start <= index < end for start, end in spans):
+            continue
+        spans.append(
+            (
+                max(0, index - EXCERPT_CONTEXT),
+                min(len(content), index + len(term.text) + EXCERPT_CONTEXT),
+            )
+        )
+        if len(spans) == EXCERPTS_MAX:
+            break
+    if not spans:
+        return make_snippet(content)
+    merged: list[tuple[int, int]] = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+        else:
+            merged.append((start, end))
+    return (
+        ("…" if merged[0][0] > 0 else "")
+        + " … ".join(" ".join(content[start:end].split()) for start, end in merged)
+        + ("…" if merged[-1][1] < len(content) else "")
     )
