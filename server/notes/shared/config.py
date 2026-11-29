@@ -94,6 +94,16 @@ class Settings(BaseSettings):
     # the container is stopped. The path is fixed by the infra, not chosen.
     drain_file: str = "/tmp/drain"  # noqa: S108 - the rollout hook's path
 
+    # Where to push continuous CPU and memory profiles: a Pyroscope server,
+    # http://pyroscope:4040 in the stack. Empty is off. The agent samples on
+    # its own thread and uploads every ten seconds, so no request waits on it,
+    # and a Pyroscope that is down costs the profiles and nothing else.
+    pyroscope_server_address: str = ""
+    # The port Prometheus metrics are served on: request durations by route,
+    # and this process's CPU and memory. 0 is off. Its own port and never the
+    # app's, because nothing routes to it — see shared/api/metrics.py.
+    metrics_port: int = Field(default=0, ge=0, le=65535)
+
     log_level: LogLevel = Field(default="INFO", validation_alias=_either("LOG_LEVEL"))
     # Unset means console on a laptop and JSON on a deployment.
     log_format: LogFormat | None = Field(
@@ -220,6 +230,22 @@ class Settings(BaseSettings):
             problems.append(
                 f"NOTES_ALLOWED_EMAILS has entries that are not addresses: "
                 f"{', '.join(odd)}. It is a comma-separated list of e-mails."
+            )
+
+        profiles = self.pyroscope_server_address
+        if profiles and not profiles.startswith(HTTP_PREFIXES):
+            problems.append(
+                f"NOTES_PYROSCOPE_SERVER_ADDRESS is {profiles!r}; "
+                f"it must begin with one of {', '.join(HTTP_PREFIXES)}, as in "
+                "http://pyroscope:4040. The profiler would not say so itself: "
+                "it uploads nowhere, quietly, and the flame graph stays empty."
+            )
+
+        if self.metrics_port and self.metrics_port == self.port:
+            problems.append(
+                f"NOTES_METRICS_PORT is {self.metrics_port}, the app's own port. "
+                "The metrics need a port of their own, one nothing routes to — "
+                "on the app's, Traefik would publish them."
             )
 
         if self.dev_login and self.client_dir:

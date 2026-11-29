@@ -7,6 +7,7 @@ from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from notes.shared.api.errors import error_response
+from notes.shared.api.metrics import Metrics
 
 # Traefik polls /api/health every two seconds and the image's HEALTHCHECK
 # polls /health; neither does anything worth a line.
@@ -82,8 +83,9 @@ class RequestContext:
     request to turn the protocol back into a request/response pair.
     """
 
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, *, metrics: Metrics | None = None) -> None:
         self._app = app
+        self._metrics = metrics
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -110,9 +112,13 @@ class RequestContext:
         try:
             await self._app(scope, receive, sending)
         finally:
+            elapsed = time.perf_counter() - started
+            if self._metrics is not None:
+                # After the app, so the scope carries the route it matched.
+                self._metrics.observe(scope, status, elapsed)
             if scope["path"] not in _UNLOGGED:
                 structlog.get_logger().info(
                     "request",
                     status=status,
-                    ms=round((time.perf_counter() - started) * 1000, 2),
+                    ms=round(elapsed * 1000, 2),
                 )
