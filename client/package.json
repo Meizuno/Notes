@@ -9,6 +9,7 @@
     "typecheck": "vue-tsc --noEmit",
     "test:watch": "vitest",
     "build": "vite build",
+    "squeeze": "node scripts/squeeze.mjs dist",
     "preview": "vite preview"
   },
   "dependencies": {

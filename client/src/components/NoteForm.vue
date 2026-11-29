@@ -346,7 +346,7 @@ function onSubmit() {
           <div>
             <p class="mb-2 text-[0.7rem] font-extrabold uppercase tracking-wider text-dimmed">Preview</p>
             <div v-if="previewSource.trim()" class="prose max-w-none text-default">
-              <MarkdownPreview :value="previewSource" :lines="scrollSynced" />
+              <MarkdownPreview :value="previewSource" />
             </div>
             <p v-else class="text-sm text-muted italic">Nothing to preview yet.</p>
           </div>

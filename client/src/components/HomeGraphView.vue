@@ -10,7 +10,7 @@ import {
   type SimulationLinkDatum,
   type SimulationNodeDatum,
 } from "d3-force";
-import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, triggerRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useRouter } from "vue-router";
 
 import { useVault } from "../composables/useVault";
@@ -24,11 +24,13 @@ import type { GraphNode } from "../lib/types";
 // highlights the node + its direct neighbours and dims everything else. Wheel
 // zooms around the cursor; dragging empty space pans.
 //
-// Rendering strategy: SVG with a single transformed `<g>` for the pan/zoom
-// layer. Vue iterates `nodes`/`edges` directly; d3-force mutates `x` / `y` on
-// the same node objects in place, and we trigger reactivity once per
-// simulation tick. Cheap up to ~1k nodes; switch to canvas if/when you cross
-// that.
+// Rendering strategy: Vue creates the SVG elements once per load of the
+// graph, and nothing after that goes through it. Each simulation tick writes
+// the positions straight onto those elements; pan and zoom are one attribute
+// on the layer group and two CSS variables; a hover sets classes on the
+// hovered node's neighbourhood and lets CSS dim the rest. Re-rendering the
+// whole SVG through Vue on every tick and every hover, as this did before,
+// froze the page from a few hundred notes up.
 
 type Node = SimulationNodeDatum & GraphNode;
 
@@ -48,32 +50,103 @@ const loaded = ref(false);
 const containerRef = ref<HTMLElement | null>(null);
 const width = ref(0);
 const height = ref(0);
-const transform = reactive({ x: 0, y: 0, k: 1 });
-
-const hoveredId = ref<string | null>(null);
+// Pan and zoom. Not reactive: applyView() writes it to the layer group.
+const transform = { x: 0, y: 0, k: 1 };
+const viewRef = ref<SVGGElement | null>(null);
 
 const endId = (end: string | Node) => (typeof end === "object" ? end.id : String(end));
 
-// Compute neighbours of the hovered node (including itself) so we can dim
-// everything else. Includes both incoming and outgoing edges.
-const neighbours = computed<Set<string> | null>(() => {
-  if (hoveredId.value == null) return null;
-  const set = new Set<string>([hoveredId.value]);
-  for (const e of edges.value) {
+// The SVG elements, by position in `nodes` / `edges`, set by the template's
+// function refs. Written to directly on every tick.
+let nodeEls: (SVGGElement | null)[] = [];
+let edgeEls: (SVGLineElement | null)[] = [];
+const nodeElById = new Map<string, SVGGElement>();
+function setNodeEl(i: number, el: unknown) {
+  const g = (el as SVGGElement | null) ?? null;
+  nodeEls[i] = g;
+  const node = nodes.value[i];
+  if (g && node) nodeElById.set(node.id, g);
+}
+function setEdgeEl(i: number, el: unknown) {
+  edgeEls[i] = (el as SVGLineElement | null) ?? null;
+}
+
+// Who is next to whom, built once per load: a hover lights the node, its
+// neighbours and the edges between them, and CSS dims everything else.
+let neighbourIds = new Map<string, string[]>();
+let incidentEdges = new Map<string, number[]>();
+function indexNeighbours() {
+  neighbourIds = new Map();
+  incidentEdges = new Map();
+  edges.value.forEach((e, i) => {
     const s = endId(e.source);
     const t = endId(e.target);
-    if (s === hoveredId.value) set.add(t);
-    if (t === hoveredId.value) set.add(s);
+    for (const [a, b] of [[s, t], [t, s]] as const) {
+      const list = neighbourIds.get(a);
+      if (list) list.push(b);
+      else neighbourIds.set(a, [b]);
+      const incident = incidentEdges.get(a);
+      if (incident) incident.push(i);
+      else incidentEdges.set(a, [i]);
+    }
+  });
+}
+
+let hovered: string | null = null;
+let lit: Element[] = [];
+function hover(id: string | null) {
+  if (hovered === id) return;
+  for (const el of lit) el.classList.remove("is-lit");
+  lit = [];
+  hovered = id;
+  const root = containerRef.value;
+  if (!root) return;
+  root.classList.toggle("is-focused", id !== null);
+  if (id === null) return;
+  for (const nid of [id, ...(neighbourIds.get(id) ?? [])]) {
+    const el = nodeElById.get(nid);
+    if (el) lit.push(el);
   }
-  return set;
-});
+  for (const i of incidentEdges.get(id) ?? []) {
+    const el = edgeEls[i];
+    if (el) lit.push(el);
+  }
+  for (const el of lit) el.classList.add("is-lit");
+}
 
-const isFaded = (id: string) => neighbours.value !== null && !neighbours.value.has(id);
+/** Positions from the simulation onto the elements. */
+function draw() {
+  const ns = nodes.value;
+  for (let i = 0; i < ns.length; i++) {
+    const el = nodeEls[i];
+    const n = ns[i]!;
+    if (el) el.setAttribute("transform", `translate(${(n.x ?? 0).toFixed(1)},${(n.y ?? 0).toFixed(1)})`);
+  }
+  const es = edges.value;
+  for (let i = 0; i < es.length; i++) {
+    const el = edgeEls[i];
+    if (!el) continue;
+    const s = es[i]!.source as Node;
+    const t = es[i]!.target as Node;
+    el.setAttribute("x1", (s.x ?? 0).toFixed(1));
+    el.setAttribute("y1", (s.y ?? 0).toFixed(1));
+    el.setAttribute("x2", (t.x ?? 0).toFixed(1));
+    el.setAttribute("y2", (t.y ?? 0).toFixed(1));
+  }
+}
 
-const isEdgeFaded = (e: Edge) => {
-  if (neighbours.value === null) return false;
-  return !(neighbours.value.has(endId(e.source)) && neighbours.value.has(endId(e.target)));
-};
+/** Pan and zoom onto the layer group; the zoom also sizes and fades labels. */
+function applyView() {
+  viewRef.value?.setAttribute("transform", `translate(${transform.x},${transform.y}) scale(${transform.k})`);
+  const root = containerRef.value;
+  if (!root) return;
+  root.style.setProperty("--k", String(transform.k));
+  const fade = labelOpacity();
+  root.style.setProperty("--label-opacity", fade.toFixed(3));
+  // Invisible labels are not drawn at all: a text with a halo is the most
+  // expensive thing on the canvas, and there is one per note.
+  root.classList.toggle("labels-off", fade < 0.02);
+}
 
 // Static node sizes: a folder reads a bit bigger than a note so the hierarchy
 // stays legible, but size no longer scales with degree. Screen size changes
@@ -92,14 +165,6 @@ function radius(n: Node) {
 const LABEL_ZOOM_MIN = 0.8; // at/below this k, labels are hidden
 const LABEL_ZOOM_MAX = 1.7; // at/above this k, labels are fully shown
 const LABEL_MID_BUMP = 1.0; // lifts the mid-zoom opacity (0 at both ends, +BUMP/4 at the centre)
-// Folder labels are the map's landmarks and always show; so does every label
-// around the node under the pointer. The rest fade in with the zoom.
-function nodeLabelOpacity(n: Node): number {
-  if (n.type === "folder") return 1;
-  if (neighbours.value?.has(n.id)) return 1;
-  return labelOpacity();
-}
-
 function labelOpacity(): number {
   const z = Math.min(1, Math.max(0, (transform.k - LABEL_ZOOM_MIN) / (LABEL_ZOOM_MAX - LABEL_ZOOM_MIN)));
   // Concave bump: same 0 and 1 endpoints, but the middle of the zoom range gets
@@ -167,6 +232,15 @@ function centeringStrengths() {
 }
 
 const PREWARM_TICKS = 80;
+// Past this many nodes the settling is not animated. A tick of the forces and
+// a repaint of thousands of SVG elements cost more than a frame, so drawing
+// every tick froze the page for the length of the settling. Instead the
+// layout runs to rest in slices between frames — the page stays responsive —
+// and is drawn once.
+const ANIMATED_MAX_NODES = 300;
+// How long one slice of layout may hold the main thread.
+const SLICE_MS = 12;
+let layoutRun = 0;
 
 function startSim() {
   if (simulation) simulation.stop();
@@ -208,14 +282,34 @@ function startSim() {
   simulation.stop();
   simulation.tick(PREWARM_TICKS);
 
-  simulation
-    .alpha(0.3)
-    .on("tick", () => {
-      triggerRef(nodes);
-      triggerRef(edges);
-      if (!userInteracted.value) fitToViewport();
-    })
-    .restart();
+  if (nodes.value.length <= ANIMATED_MAX_NODES) {
+    onTick();
+    simulation.alpha(0.3).on("tick", onTick).restart();
+    return;
+  }
+  // Large: settle without drawing, a slice at a time, then draw once. Drags
+  // later restart the simulation with the tick handler on.
+  const sim = simulation;
+  const run = ++layoutRun;
+  sim.alpha(0.3);
+  const slice = () => {
+    if (run !== layoutRun || sim !== simulation) return;
+    const until = performance.now() + SLICE_MS;
+    while (sim.alpha() > sim.alphaMin() && performance.now() < until) sim.tick();
+    if (sim.alpha() > sim.alphaMin()) {
+      setTimeout(slice, 0);
+      return;
+    }
+    onTick();
+    sim.on("tick", onTick);
+  };
+  onTick();
+  setTimeout(slice, 0);
+}
+
+function onTick() {
+  draw();
+  if (!userInteracted.value) fitToViewport();
 }
 
 const userInteracted = ref(false);
@@ -244,6 +338,7 @@ function fitToViewport() {
   transform.k = k;
   transform.x = width.value / 2 - cx * k;
   transform.y = height.value / 2 - cy * k;
+  applyView();
 }
 
 // The zoom buttons: around the middle of the view, or back to everything.
@@ -255,6 +350,7 @@ function zoomBy(factor: number) {
   transform.x = mx - (mx - transform.x) * (newK / transform.k);
   transform.y = my - (my - transform.y) * (newK / transform.k);
   transform.k = newK;
+  applyView();
 }
 
 function refit() {
@@ -283,6 +379,7 @@ function onWheel(e: WheelEvent) {
   transform.x = mx - (mx - transform.x) * (newK / transform.k);
   transform.y = my - (my - transform.y) * (newK / transform.k);
   transform.k = newK;
+  applyView();
 }
 
 // Pointer state for pan + pinch. We track every pointer that lands on empty
@@ -321,6 +418,7 @@ function onPanMove(e: PointerEvent) {
     // One finger / mouse → pan.
     transform.x = panStart.tx + (e.clientX - panStart.x);
     transform.y = panStart.ty + (e.clientY - panStart.y);
+    applyView();
   } else if (activePointers.size === 2) {
     // Two fingers → pinch-zoom anchored at the midpoint, same around-cursor
     // math the wheel handler uses.
@@ -337,6 +435,7 @@ function onPanMove(e: PointerEvent) {
       transform.x = cx - (cx - transform.x) * (newK / transform.k);
       transform.y = cy - (cy - transform.y) * (newK / transform.k);
       transform.k = newK;
+      applyView();
     }
     lastPinchDistance = dist;
   }
@@ -423,13 +522,21 @@ function measure() {
 async function load() {
   try {
     const graph = await api.getGraph();
+    hover(null);
+    nodeEls = [];
+    edgeEls = [];
+    nodeElById.clear();
     nodes.value = graph.nodes.map((n) => ({ ...n }));
     edges.value = graph.edges.map((e) => ({ ...e }));
+    indexNeighbours();
   } catch {
     // Keep whatever was drawn; a first failure leaves the empty state.
   } finally {
     loaded.value = true;
   }
+  // The elements exist once Vue has rendered the new nodes; draw after that.
+  await nextTick();
+  applyView();
   startSim();
 }
 
@@ -438,6 +545,7 @@ onMounted(() => {
   // graph has arrived, so a graph that's CSS-hidden does no work until shown.
   measure();
   window.addEventListener("resize", measure);
+  applyView();
   void load();
 });
 
@@ -460,55 +568,38 @@ onBeforeUnmount(() => {
     @pointercancel="onPanEnd"
   >
     <svg :width="width" :height="height" class="block">
-      <g :transform="`translate(${transform.x},${transform.y}) scale(${transform.k})`">
-        <line
-          v-for="(e, i) in edges"
-          :key="`e${i}`"
-          :x1="(e.source as Node).x ?? 0"
-          :y1="(e.source as Node).y ?? 0"
-          :x2="(e.target as Node).x ?? 0"
-          :y2="(e.target as Node).y ?? 0"
-          class="edge"
-          :class="{ 'edge-faded': isEdgeFaded(e) }"
-        />
+      <!-- Pan / zoom layer: its transform is written by applyView(). -->
+      <g ref="viewRef">
+        <line v-for="(e, i) in edges" :key="`e${i}`" :ref="(el) => setEdgeEl(i, el)" class="edge" />
         <g
-          v-for="n in nodes"
+          v-for="(n, i) in nodes"
           :key="n.id"
+          :ref="(el) => setNodeEl(i, el)"
           data-node
-          :class="{ 'node-faded': isFaded(n.id) }"
-          @pointerenter="hoveredId = n.id"
-          @pointerleave="hoveredId = null"
+          class="node-g"
+          :class="{ 'is-folder': n.type === 'folder' }"
+          @pointerenter="hover(n.id)"
+          @pointerleave="hover(null)"
           @pointerdown="onNodePointerDown(n, $event)"
           @pointermove="onNodePointerMove(n, $event)"
           @pointerup="onNodePointerUp(n, $event)"
           @pointercancel="onNodePointerUp(n, $event)"
         >
           <!-- Transparent hit target larger than the visible disc, so taps on
-               phones don't need pixel-perfect aim. Visible radius stays the
-               same for desktop where mice are precise enough. -->
-          <circle :cx="n.x ?? 0" :cy="n.y ?? 0" :r="Math.max(radius(n), 14)" fill="transparent" class="node-hit" />
+               phones don't need pixel-perfect aim. -->
+          <circle :r="Math.max(radius(n), 14)" fill="transparent" class="node-hit" />
           <!-- Folder nodes get a stroke ring + lower fill opacity so they read
                as "structural" rather than "navigable." -->
           <circle
-            :cx="n.x ?? 0"
-            :cy="n.y ?? 0"
             :r="radius(n)"
             :fill="nodeFill(n)"
             :fill-opacity="n.type === 'folder' ? 0.6 : 1"
             :stroke="n.type === 'folder' ? nodeFill(n) : 'transparent'"
             :stroke-width="n.type === 'folder' ? 2 : 0"
             class="node"
-            :class="{ 'node-folder': n.type === 'folder' }"
             pointer-events="none"
           />
-          <text
-            :x="n.x ?? 0"
-            :y="(n.y ?? 0) + radius(n) + 12"
-            text-anchor="middle"
-            class="label"
-            :class="{ 'label-folder': n.type === 'folder' }"
-            :style="{ fontSize: `${Math.max(10, 12 / transform.k)}px`, '--label-opacity': nodeLabelOpacity(n) }"
-          >{{ displayTitle(n.title) }}</text>
+          <text :y="radius(n) + 12" text-anchor="middle" class="label">{{ displayTitle(n.title) }}</text>
         </g>
       </g>
     </svg>
@@ -576,40 +667,50 @@ onBeforeUnmount(() => {
 html:not(.dark) .edge {
   stroke: var(--ui-color-neutral-400);
 }
-.edge-faded {
-  stroke-opacity: 0.2;
+.node-g {
+  transition: opacity 200ms ease-out;
 }
 
 .node {
   cursor: pointer;
-  transition:
-    opacity 200ms ease-out,
-    r 200ms ease-out;
 }
-.node-folder {
+.is-folder .node {
   cursor: grab;
 }
 
+/* Labels: sized against the zoom so they stay readable (--k), faded in with
+   it (--label-opacity, set by applyView). Folder labels are the map's
+   landmarks and always show. */
 .label {
   fill: var(--ui-text-toned);
   font-weight: 600;
+  font-size: max(10px, calc(12px / var(--k, 1)));
   pointer-events: none;
   paint-order: stroke;
   stroke: var(--ui-bg);
   stroke-width: 3;
   stroke-linejoin: round;
-  /* Per-node base opacity (set inline from labelOpacity). The .node-faded
-     rule below is more specific, so hover-dimming still wins over this. */
   opacity: var(--label-opacity, 1);
   transition: opacity 200ms ease-out;
 }
-.label-folder {
+.labels-off .node-g:not(.is-folder):not(.is-lit) .label {
+  display: none;
+}
+.is-folder .label {
   font-weight: 800;
   fill: var(--ui-text-highlighted);
+  opacity: 1;
 }
 
-.node-faded .node,
-.node-faded .label {
+/* A hover: the node and its neighbours lit, their labels shown, the rest
+   dimmed — classes set by hover(), so nothing re-renders. */
+.is-focused .node-g:not(.is-lit) {
   opacity: 0.18;
+}
+.is-focused .node-g.is-lit .label {
+  opacity: 1;
+}
+.is-focused .edge:not(.is-lit) {
+  stroke-opacity: 0.2;
 }
 </style>

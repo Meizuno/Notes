@@ -9,6 +9,10 @@ COPY client/package.json client/pnpm-lock.yaml* client/.npmrc ./
 RUN pnpm install --frozen-lockfile
 COPY client/ ./
 RUN pnpm build
+# Compress what the browser will ask for, once, here — rather than on every
+# request in a server with half a core and nothing in front of it that
+# compresses for it. See client/scripts/squeeze.mjs.
+RUN pnpm squeeze
 
 # ── server dependencies ───────────────────────────────────────────────────────
 FROM python:3.12-slim-bookworm AS server
