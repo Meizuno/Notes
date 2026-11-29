@@ -231,10 +231,72 @@ export function renderTokens(tokens: Token[], opts: RenderOptions = {}): string 
  * those lines. The wrappers carry no box, so margins collapse through them
  * and the page reads as one render.
  */
-export function renderTokensWithLines(tokens: Token[], lines: number[], opts: RenderOptions = {}): string {
-  return tokens
-    .map((t, i) => `<div data-line="${Math.trunc(lines[i] ?? 0)}">${renderTokens([t], opts)}</div>`)
+export function renderTokensWithLines(
+  tokens: Token[],
+  lines: number[],
+  opts: RenderOptions = {},
+  cache?: BlockCache,
+): string {
+  return renderBlocks(tokens, lines, opts, cache)
+    .map((b) => `<div data-line="${b.line}">${b.html}</div>`)
     .join("");
+}
+
+/** One rendered block of the preview: its HTML, its source line, and a key
+ * that stays the same while the block does — what lets the preview replace
+ * only the blocks an edit changed. */
+export interface RenderedBlock {
+  key: string;
+  line: number;
+  html: string;
+}
+
+export function renderBlocks(
+  tokens: Token[],
+  lines: number[],
+  opts: RenderOptions = {},
+  cache?: BlockCache,
+): RenderedBlock[] {
+  const seen = new Map<string, number>();
+  return tokens.map((t, i) => {
+    const html = renderBlock(t, opts, cache);
+    // Two identical blocks are still two: the nth of them gets its own key.
+    const base = `${headingIds.get(t) ?? ""}\u0000${t.raw}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return { key: `${base}\u0000${n}\u0000${html.length}`, line: Math.trunc(lines[i] ?? 0), html };
+  });
+}
+
+/**
+ * Rendered blocks, kept from one render of a changing text to the next: the
+ * editor's preview, where an edit changes one block and leaves the rest as
+ * they were. Each is found again by its source, its heading id (numbering can
+ * shift as headings come and go) and the highlighter it was drawn with. One per
+ * preview; dropped with it.
+ */
+export type BlockCache = Map<string, string>;
+
+// Past this many blocks the cache starts over: a long session's worth of
+// edits, and well past any one note.
+const BLOCK_CACHE_LIMIT = 5000;
+const highlighterIds = new WeakMap<object, number>();
+let nextHighlighterId = 1;
+
+function renderBlock(token: Token, opts: RenderOptions, cache?: BlockCache): string {
+  if (!cache || opts.interactiveTasks) return renderTokens([token], opts);
+  let lit = 0;
+  if (opts.highlight) {
+    lit = highlighterIds.get(opts.highlight) ?? 0;
+    if (!lit) highlighterIds.set(opts.highlight, (lit = nextHighlighterId++));
+  }
+  const key = `${lit}\u0000${headingIds.get(token) ?? ""}\u0000${token.raw}`;
+  const hit = cache.get(key);
+  if (hit !== undefined) return hit;
+  const html = renderTokens([token], opts);
+  if (cache.size >= BLOCK_CACHE_LIMIT) cache.clear();
+  cache.set(key, html);
+  return html;
 }
 
 /** Markdown source straight to HTML — the editor's preview. */

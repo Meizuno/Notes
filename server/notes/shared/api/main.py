@@ -1,8 +1,9 @@
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import pyroscope
 from fastapi import APIRouter, FastAPI
 
 from notes.auth.api.cookies import SessionCookies, SessionCookieWriter
@@ -15,6 +16,7 @@ from notes.shared.adapters import get_logger
 from notes.shared.api.dependencies import load_settings
 from notes.shared.api.errors import register_error_handlers
 from notes.shared.api.health import router as health_router
+from notes.shared.api.metrics import Metrics
 from notes.shared.api.middleware import BodyLimit, RequestContext
 from notes.shared.api.spa import mount_spa, seo_router
 from notes.shared.config import ConfigurationError
@@ -47,6 +49,27 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             effect="GET /api/auth/dev signs any allowed address in without a password",
         )
 
+    # Continuous profiling. Here rather than in create_app, so the sampler
+    # starts in the process that serves and never in a test or a script that
+    # only builds the app. Memory as well as CPU, as in Forma: a request here
+    # mostly waits on Postgres, so hooking the allocations costs little.
+    if settings.pyroscope_server_address:
+        pyroscope.configure(
+            application_name="notes",
+            server_address=settings.pyroscope_server_address,
+            mem_enabled=True,
+        )
+        logger.info("profiling_enabled", server=settings.pyroscope_server_address)
+
+    stop_metrics: Callable[[], None] | None = None
+    if settings.metrics_port:
+        stop_metrics = app.state.metrics.serve(settings.metrics_port)
+        logger.info(
+            "metrics_exporter",
+            port=settings.metrics_port,
+            served_here=stop_metrics is not None,
+        )
+
     app.state.pool = await create_pool(settings.database_url)
     if settings.run_migrations:
         await migrate(app.state.pool)
@@ -64,6 +87,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     async with app.state.mcp.run():
         yield
     await app.state.pool.close()
+    if stop_metrics is not None:
+        stop_metrics()
+    if settings.pyroscope_server_address:
+        # Uploads what was sampled since the last upload, so the minutes
+        # before a deploy are in the flame graph too.
+        pyroscope.shutdown()
 
 
 def create_app() -> FastAPI:
@@ -96,7 +125,11 @@ def create_app() -> FastAPI:
             refresh_ttl=settings.refresh_ttl,
         ),
     )
-    app.add_middleware(RequestContext)
+    # Built here rather than in lifespan, because the middleware that writes
+    # to it is built here. Exported only where NOTES_METRICS_PORT is set; see
+    # metrics.py for why that is a port of its own.
+    app.state.metrics = Metrics()
+    app.add_middleware(RequestContext, metrics=app.state.metrics)
     app.add_middleware(BodyLimit)
     register_error_handlers(app)
 

@@ -122,3 +122,26 @@ class TestRefusingToStart:
             NOTES_GOOGLE_REDIRECT_URL="https://notes.example.com/api/auth/callback",
         )
         assert settings.google_configured
+
+
+class TestObservability:
+    def test_a_profiler_address_must_be_a_url(self, monkeypatch):
+        monkeypatch.setenv("NOTES_DATABASE_URL", "postgresql://u:p@db:5432/notes")
+        monkeypatch.setenv("NOTES_PYROSCOPE_SERVER_ADDRESS", "pyroscope:4040")
+        with pytest.raises(ConfigurationError, match="NOTES_PYROSCOPE_SERVER_ADDRESS"):
+            Settings()
+
+    def test_the_metrics_port_is_not_the_apps(self, monkeypatch):
+        monkeypatch.setenv("NOTES_DATABASE_URL", "postgresql://u:p@db:5432/notes")
+        monkeypatch.setenv("PORT", "8080")
+        monkeypatch.setenv("NOTES_METRICS_PORT", "8080")
+        with pytest.raises(ConfigurationError, match="NOTES_METRICS_PORT"):
+            Settings()
+
+    def test_both_read_from_the_environment(self, monkeypatch):
+        monkeypatch.setenv("NOTES_DATABASE_URL", "postgresql://u:p@db:5432/notes")
+        monkeypatch.setenv("NOTES_METRICS_PORT", "9000")
+        monkeypatch.setenv("NOTES_PYROSCOPE_SERVER_ADDRESS", "http://pyroscope:4040")
+        settings = Settings()
+        assert settings.metrics_port == 9000
+        assert settings.pyroscope_server_address == "http://pyroscope:4040"

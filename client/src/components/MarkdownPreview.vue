@@ -1,26 +1,26 @@
 <script setup lang="ts">
 // Markdown rendered whole, without folds — the editor's preview, where the
 // Nuxt app used <MDC :value>. Task checkboxes stay disabled, as MDC left them.
+//
+// Each block is marked with the source line it starts on (data-line), for the
+// preview to scroll with the text (useScrollSync), and rendered through a
+// cache of its own, into an element of its own: an edit re-renders and
+// replaces the block it touched, not the note.
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 
 import { useHighlight } from "../composables/useHighlight";
-import { lexMarkdownLines, renderTokens, renderTokensWithLines } from "../lib/markdown";
+import { lexMarkdownLines, renderBlocks, type BlockCache } from "../lib/markdown";
 import { handleProseClick } from "../lib/prose";
 
-// `lines`: mark each block with the source line it starts on, for the editor's
-// preview to scroll with the text (useScrollSync).
-const props = defineProps<{ value: string; lines?: boolean }>();
+const props = defineProps<{ value: string }>();
 const router = useRouter();
 
+const cache: BlockCache = new Map();
 const lexed = computed(() => lexMarkdownLines(props.value));
 const blocks = computed(() => lexed.value.tokens);
 const { highlight } = useHighlight(blocks);
-const html = computed(() =>
-  props.lines
-    ? renderTokensWithLines(blocks.value, lexed.value.lines, { highlight: highlight.value })
-    : renderTokens(blocks.value, { highlight: highlight.value }),
-);
+const rendered = computed(() => renderBlocks(blocks.value, lexed.value.lines, { highlight: highlight.value }, cache));
 
 function onClick(e: MouseEvent) {
   handleProseClick(e, (path) => void router.push(path));
@@ -28,5 +28,9 @@ function onClick(e: MouseEvent) {
 </script>
 
 <template>
-  <div @click="onClick" v-html="html" />
+  <div @click="onClick">
+    <!-- Each block is rendered through lib/markdown.ts (marked → sanitizer →
+         prose); keyed by its source, so an unchanged block keeps its DOM. -->
+    <div v-for="b in rendered" :key="b.key" :data-line="b.line" v-html="b.html" />
+  </div>
 </template>

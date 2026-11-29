@@ -62,6 +62,8 @@ def iso(moment: datetime) -> str:
     `timestamp(3) without time zone`, which Prisma read as UTC.
     """
     if moment.tzinfo is not None:
-        moment = moment.astimezone(UTC)
-    millis = moment.microsecond // 1000
-    return moment.strftime("%Y-%m-%dT%H:%M:%S.") + f"{millis:03d}Z"
+        moment = moment.astimezone(UTC).replace(tzinfo=None)
+    # isoformat rather than strftime: the same text (milliseconds truncated,
+    # as Date#toISOString truncates), several times faster — it runs once per
+    # note in the tree.
+    return moment.isoformat(timespec="milliseconds") + "Z"

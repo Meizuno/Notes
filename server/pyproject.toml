@@ -24,6 +24,9 @@ dependencies = [
     # constructor arguments, the HTTP request rides on the handler context),
     # and notes/mcp is written against exactly that.
     "mcp>=2.3,<3",
+    # Metrics and profiles for Grafana, as in Forma (shared/api/metrics.py).
+    "prometheus-client>=0.26.0",
+    "pyroscope-io==1.2.5",
 ]
 
 [project.optional-dependencies]
@@ -84,6 +87,11 @@ plugins = ["pydantic.mypy"]
 # asyncpg ships no py.typed, so its names resolve to Any. That is the trade
 # for driving Postgres directly instead of through an ORM.
 module = ["asyncpg.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# The Pyroscope SDK is a thin wrapper over a native agent and ships no types.
+module = ["pyroscope.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

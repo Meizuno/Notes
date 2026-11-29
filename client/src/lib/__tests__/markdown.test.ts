@@ -417,3 +417,24 @@ describe("lexMarkdownLines", () => {
     expect(lines).toEqual([0, 2, 5, 8, 14]);
   });
 });
+
+describe("the preview's block cache", () => {
+  it("draws what an uncached render draws, and re-renders only the block that changed", async () => {
+    const { lexMarkdownLines, renderTokensWithLines } = await import("../markdown");
+    const before = "# A\n\nFirst paragraph.\n\n- one\n- two\n\n## A\n\nLast.";
+    const after = "# A\n\nFirst paragraph, edited.\n\n- one\n- two\n\n## A\n\nLast.";
+    const cache = new Map<string, string>();
+    const one = lexMarkdownLines(before);
+    expect(renderTokensWithLines(one.tokens, one.lines, {}, cache)).toBe(renderTokensWithLines(one.tokens, one.lines));
+    expect(cache.size).toBe(one.tokens.length);
+
+    const two = lexMarkdownLines(after);
+    const cached = renderTokensWithLines(two.tokens, two.lines, {}, cache);
+    expect(cached).toBe(renderTokensWithLines(two.tokens, two.lines));
+    // One new entry: the edited paragraph. The rest came from the cache.
+    expect(cache.size).toBe(one.tokens.length + 1);
+    // Two headings with the same text keep their own ids (a, a-1).
+    expect(cached).toContain('id="a"');
+    expect(cached).toContain('id="a-1"');
+  });
+});

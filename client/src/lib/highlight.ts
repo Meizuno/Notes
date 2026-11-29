@@ -118,7 +118,12 @@ export async function loadHighlight(infos: Iterable<string | null | undefined>):
       }),
   );
 
-  return (code, info) => {
+  // One function per set of loaded grammars. The editor asks again after every
+  // edit; answering with the function it already has keeps its preview from
+  // rendering a second time for nothing — and keeps cached blocks valid.
+  const signature = [...hl.getLoadedLanguages()].sort().join(",");
+  if (current && current.signature === signature) return current.highlight;
+  const highlight: Highlight = (code, info) => {
     const g = grammarOf(info);
     // Loaded grammars register their aliases, so the fence's own word works.
     const lang = g && hl.getLoadedLanguages().includes(g) ? g : "text";
@@ -131,4 +136,8 @@ export async function loadHighlight(infos: Iterable<string | null | undefined>):
     }
     return escapeHtml(code.replace(/\n$/, ""));
   };
+  current = { signature, highlight };
+  return highlight;
 }
+
+let current: { signature: string; highlight: Highlight } | null = null;

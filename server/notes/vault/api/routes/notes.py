@@ -1,10 +1,9 @@
-import asyncio
 from collections.abc import AsyncIterator
 from typing import Annotated
 
 import orjson
 from fastapi import APIRouter, Depends, Query
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
 from notes.auth.api.security import get_viewer, signed_in
 from notes.shared.text import iso
@@ -22,7 +21,7 @@ from notes.vault.api.schemas import (
     NoteCreate,
     NoteResponse,
     NoteUpdate,
-    TreeEntryResponse,
+    tree_json,
     visibility_of,
 )
 from notes.vault.models import Criteria, NotePage, Visibility, make_snippet
@@ -35,9 +34,6 @@ from notes.vault.use_cases.update_note import UpdateNoteCommand, UpdateNoteUseCa
 
 router = APIRouter(prefix="/notes", tags=["notes"])
 
-# Deliberate pacing between items, so the client sees cards cascade in rather
-# than twenty landing in the same frame. The Nuxt stream's, kept.
-ITEM_INTERVAL_SECONDS = 0.03
 
 NDJSON_HEADERS = {
     "content-type": "application/x-ndjson; charset=utf-8",
@@ -82,7 +78,10 @@ async def list_notes(
 async def _ndjson(page: NotePage, *, offset: int, search: str) -> AsyncIterator[bytes]:
     meta = {"total": page.total, "hasMore": offset + len(page.items) < page.total}
     yield orjson.dumps({"meta": meta}) + b"\n"
-    await asyncio.sleep(0)
+    # No pause between items. The Nuxt stream slept 30 ms after each one so
+    # cards would cascade in; this client reads the whole page before it
+    # draws, and the pause held a pooled connection for the length of the
+    # stream — at ~40 requests a second it emptied the pool.
     for note in page.items:
         item = {
             "id": note.id,
@@ -92,7 +91,6 @@ async def _ndjson(page: NotePage, *, offset: int, search: str) -> AsyncIterator[
             "snippet": make_snippet(note.content, search),
         }
         yield orjson.dumps({"item": item}) + b"\n"
-        await asyncio.sleep(ITEM_INTERVAL_SECONDS)
 
 
 @router.post("")
@@ -122,10 +120,10 @@ async def create_note(
 async def read_tree(
     viewer: str | None = Depends(get_viewer),
     read_tree: ReadTreeUseCase = Depends(get_read_tree_use_case),
-) -> list[TreeEntryResponse]:
+) -> Response:
     """Every visible note, oldest first: {id, slug, title, folder, created_at}."""
     notes = await read_tree.execute(ReadTreeCommand(viewer))
-    return [TreeEntryResponse.from_domain(note) for note in notes]
+    return Response(tree_json(notes), media_type="application/json")
 
 
 @router.get("/{key}")

@@ -29,7 +29,6 @@ from notes.shared.api.main import create_app
 from notes.shared.config import Settings
 from notes.shared.database import create_pool
 from notes.shared.migrations import migrate
-from notes.vault.api.routes import notes as notes_routes
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "")
 
@@ -135,8 +134,6 @@ async def make_client(
         running.append((http, stop, task))
         return http
 
-    # The list streams its items with a pause between them; not here.
-    monkeypatch.setattr(notes_routes, "ITEM_INTERVAL_SECONDS", 0)
     yield build
     for http, stop, task in reversed(running):
         await http.aclose()
