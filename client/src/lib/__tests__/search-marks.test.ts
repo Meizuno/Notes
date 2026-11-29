@@ -21,6 +21,13 @@ describe("search result marks", () => {
     expect(markMatches("x and y", "x").filter((r) => r.hit).map((r) => r.text)).toEqual(["x"]);
   });
 
+  it("marks a quoted phrase whole, and leaves a sentence's punctuation out", () => {
+    const hits = (text: string, query: string) =>
+      markMatches(text, query).filter((r) => r.hit).map((r) => r.text);
+    expect(hits("the first water came first", '"first water"')).toEqual(["first water"]);
+    expect(hits("postgres index", "postgres, (index)")).toEqual(["postgres", "index"]);
+  });
+
   it("returns the text unmarked for an empty query, and nothing for no text", () => {
     expect(markMatches("abc", "  ")).toEqual([{ text: "abc", hit: false }]);
     expect(markMatches("", "abc")).toEqual([]);
