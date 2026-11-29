@@ -19,6 +19,12 @@ const en = {
   language: {
     label: "Language",
   },
+  // A language as a sentence says it: "not in Ukrainian yet".
+  languageIn: {
+    en: "in English",
+    uk: "in Ukrainian",
+    cs: "in Czech",
+  },
   header: {
     toggleNavigation: "Toggle navigation",
     newNote: "New note",
@@ -92,6 +98,12 @@ const en = {
     empty: "No content yet.",
     deleteTitle: "Delete note?",
     deleteDescription: "This note will be removed. This cannot be undone.",
+    versions: "Language versions",
+    original: "original",
+    notTranslated: "This note is not {language} yet — here it is as written, {original}.",
+    translate: "Translate",
+    deleteVersionTitle: "Delete the version {language}?",
+    deleteVersionDescription: "The note itself and its other versions stay.",
   },
   visibility: {
     PRIVATE: { label: "Private", description: "Only you can read" },
@@ -117,6 +129,10 @@ const en = {
     formatFailed: "Format failed",
     // After the ⌘ S keys: "⌘ S saves".
     saves: "saves",
+    version: "Version {language}",
+    fromOriginal: "This starts from the original — write the translation over it.",
+    deleteVersion: "Delete this version",
+    writtenIn: "Written in",
     sharedLink: "Shared link",
     tools: {
       heading: "Heading",

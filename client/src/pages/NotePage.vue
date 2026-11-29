@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useToast } from "@nuxt/ui/composables";
-import { computed, ref } from "vue";
-import { useRoute } from "vue-router";
+import { computed, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 
 import NoteContent from "../components/NoteContent.vue";
 import NoteForm from "../components/NoteForm.vue";
@@ -10,10 +10,11 @@ import { useNoteEditor } from "../composables/useNoteEditor";
 import { api } from "../lib/api";
 import { withBase } from "../lib/base";
 import { setHead, siteOrigin } from "../lib/head";
-import { formatInstant, t } from "../lib/i18n";
-import type { Note } from "../lib/types";
+import { currentLocale, formatInstant, isLocale, LOCALE_FLAGS, LOCALE_NAMES, t } from "../lib/i18n";
+import type { Language, Note } from "../lib/types";
 
 const route = useRoute();
+const router = useRouter();
 // The page is keyed on its path (App.vue), so a different note is a fresh
 // instance and the key can be read once.
 const id = String(route.params.id);
@@ -34,7 +35,9 @@ function applyHead(note: Note | null) {
   const isPublic = note.visibility === "PUBLIC";
   // Canonical always uses the friendly slug, even when reached via the UUID
   // URL, so the two URLs dedupe to one for search engines.
-  const canonical = siteUrl ? `${siteUrl}/${note.slug}` : undefined;
+  // A translation is a page of its own (?lang=), as the server serves it.
+  const own = note.language === note.original_language ? "" : `?lang=${note.language}`;
+  const canonical = siteUrl ? `${siteUrl}/${note.slug}${own}` : undefined;
   setHead({
     title: note.title,
     description: note.description,
@@ -49,18 +52,45 @@ function applyHead(note: Note | null) {
   });
 }
 
-api
-  .getNote(id)
-  .then((note) => {
-    noteMeta.value = note;
-  })
-  .catch(() => {
+// Which version: the one the address asks for (?lang=), else the server's
+// pick — the interface's language when the note has a version in it, the
+// note as written when not.
+function asked(): Language | undefined {
+  const lang = route.query.lang;
+  return typeof lang === "string" && isLocale(lang) ? lang : undefined;
+}
+
+async function load(language = asked()) {
+  try {
+    noteMeta.value = await api.getNote(id, language);
+  } catch {
     noteMeta.value = null;
-  })
-  .finally(() => {
+  } finally {
     loaded.value = true;
     applyHead(noteMeta.value);
-  });
+  }
+}
+void load();
+
+/** Show another version, and say so in the address so it can be shared. */
+function showVersion(language: Language) {
+  void router.replace({ query: { ...route.query, lang: language } });
+  void load(language);
+}
+
+// The interface's language changed: read the note in it, if it has a version.
+watch(currentLocale, () => {
+  if (editing.value) return;
+  const query = { ...route.query };
+  delete query.lang;
+  void router.replace({ query });
+  void load(undefined);
+});
+
+// Not in the interface's language yet: said, and offered to whoever may edit.
+const untranslated = computed(
+  () => !!noteMeta.value && !noteMeta.value.languages.includes(currentLocale()),
+);
 
 // Edit-mode state + flows live in the composable; the page binds them.
 const {
@@ -71,12 +101,24 @@ const {
   content,
   visibility,
   isShared,
+  language,
+  translating,
+  versionExists,
   saving,
   loadingEdit,
   startEdit,
   saveEdit,
+  deleteTranslation,
   deleteNote,
 } = useNoteEditor(id);
+
+async function onDeleteTranslation() {
+  const note = await deleteTranslation();
+  if (note) {
+    noteMeta.value = note;
+    applyHead(note);
+  }
+}
 
 // saveEdit returns the saved note; adopt it so the view (content, updated_at →
 // NoteContent remount, is_shared → copy-link) refreshes synchronously, no
@@ -137,10 +179,14 @@ const tier = computed(() => {
       v-model:content="content"
       v-model:visibility="visibility"
       v-model:shared="isShared"
+      v-model:language="language"
+      :translation="translating"
+      :can-delete-translation="versionExists"
       :saving="saving"
       :submit-label="t('editor.save')"
       @submit="onSave"
       @cancel="editing = false"
+      @delete-translation="onDeleteTranslation"
     />
 
     <!-- View mode -->
@@ -186,7 +232,7 @@ const tier = computed(() => {
                   color="neutral"
                   :aria-label="t('note.edit')"
                   :loading="loadingEdit"
-                  @click="startEdit"
+                  @click="startEdit(noteMeta)"
                 />
                 <UButton icon="i-lucide-trash-2" variant="soft" color="error" :aria-label="t('note.delete')" @click="deleteNote" />
               </template>
@@ -211,6 +257,51 @@ const tier = computed(() => {
               class="font-bold"
             />
             <span>{{ t("note.updated", { date: formattedDate }) }}</span>
+          </div>
+
+          <!-- Its versions, when it has more than one: the one shown is
+               marked, the original says so. -->
+          <div
+            v-if="noteMeta.languages.length > 1"
+            class="mt-2.5 flex flex-wrap items-center gap-1.5"
+            role="group"
+            :aria-label="t('note.versions')"
+          >
+            <UButton
+              v-for="lang in noteMeta.languages"
+              :key="lang"
+              size="xs"
+              :icon="LOCALE_FLAGS[lang]"
+              :label="lang === noteMeta.original_language ? `${LOCALE_NAMES[lang]} · ${t('note.original')}` : LOCALE_NAMES[lang]"
+              :variant="lang === noteMeta.language ? 'soft' : 'ghost'"
+              :color="lang === noteMeta.language ? 'primary' : 'neutral'"
+              :aria-pressed="lang === noteMeta.language"
+              @click="showVersion(lang)"
+            />
+          </div>
+
+          <!-- Not in the interface's language yet. -->
+          <div
+            v-if="untranslated"
+            class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-primary/8 px-3.5 py-2.5 text-sm text-toned"
+          >
+            <UIcon name="i-lucide-languages" class="size-4 shrink-0 text-primary" />
+            <span class="min-w-0 flex-1">{{
+              t("note.notTranslated", {
+                language: t(`languageIn.${currentLocale()}`),
+                original: t(`languageIn.${noteMeta.language}`),
+              })
+            }}</span>
+            <UButton
+              v-if="loggedIn"
+              size="xs"
+              color="primary"
+              variant="soft"
+              icon="i-lucide-languages"
+              :label="t('note.translate')"
+              :loading="loadingEdit"
+              @click="startEdit(noteMeta, currentLocale())"
+            />
           </div>
 
           <p v-if="noteMeta.description" class="mt-3 text-base leading-relaxed text-toned">

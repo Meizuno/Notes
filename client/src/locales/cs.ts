@@ -5,6 +5,11 @@ const cs: Messages = {
   language: {
     label: "Jazyk",
   },
+  languageIn: {
+    en: "anglicky",
+    uk: "ukrajinsky",
+    cs: "česky",
+  },
   header: {
     toggleNavigation: "Přepnout navigaci",
     newNote: "Nová poznámka",
@@ -81,6 +86,12 @@ const cs: Messages = {
     empty: "Zatím bez obsahu.",
     deleteTitle: "Smazat poznámku?",
     deleteDescription: "Poznámka bude odstraněna. Tuto akci nelze vrátit.",
+    versions: "Jazykové verze",
+    original: "originál",
+    notTranslated: "Tato poznámka zatím není {language} — zde je v původním jazyce, {original}.",
+    translate: "Přeložit",
+    deleteVersionTitle: "Smazat verzi {language}?",
+    deleteVersionDescription: "Poznámka sama i její ostatní verze zůstanou.",
   },
   visibility: {
     PRIVATE: { label: "Soukromá", description: "Číst ji můžete jen vy" },
@@ -105,6 +116,10 @@ const cs: Messages = {
     format: "Formátovat",
     formatFailed: "Formátování se nezdařilo",
     saves: "uloží",
+    version: "Verze {language}",
+    fromOriginal: "Začíná textem originálu — přepište ho překladem.",
+    deleteVersion: "Smazat tuto verzi",
+    writtenIn: "Jazyk originálu",
     sharedLink: "Sdílení odkazem",
     tools: {
       heading: "Nadpis",

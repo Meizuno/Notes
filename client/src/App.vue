@@ -11,6 +11,7 @@ import DevSignIn from "./components/DevSignIn.vue";
 import RouteAnnouncer from "./components/RouteAnnouncer.vue";
 import { useSearch } from "./composables/useSearch";
 import { useSidebar } from "./composables/useSidebar";
+import { useVault } from "./composables/useVault";
 import { currentLocale, t } from "./lib/i18n";
 
 const route = useRoute();
@@ -56,6 +57,12 @@ onMounted(() => window.addEventListener("keydown", onShortcut));
 // Nuxt UI's own words (a close button's label, "No data") in the same
 // language as ours.
 const uiLocale = computed(() => uiLocales[currentLocale()]);
+
+// The tree and the graph title each note in the interface's language where
+// it has a version in it (the server reads the cookie): a new language, a
+// fresh copy of both.
+const { refreshVault } = useVault();
+watch(currentLocale, () => void refreshVault());
 onBeforeUnmount(() => window.removeEventListener("keydown", onShortcut));
 </script>
 

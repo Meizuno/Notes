@@ -1,6 +1,7 @@
 import { ref } from "vue";
 
-import type { CreateNoteInput, Note, UpdateNoteInput, Visibility } from "../lib/types";
+import { currentLocale } from "../lib/i18n";
+import type { CreateNoteInput, Language, Note, TranslationInput, UpdateNoteInput, Visibility } from "../lib/types";
 
 // Shared create/edit form state: the form fields, a populate() for the edit
 // path, and typed body builders. Both the create page and the edit composable
@@ -14,14 +15,23 @@ export function useNoteForm() {
   const content = ref("");
   const visibility = ref<Visibility>("PROTECTED");
   const isShared = ref(false);
+  // The language the note is written in. A new one is in the interface's
+  // until the writer says otherwise.
+  const language = ref<Language>(currentLocale());
 
-  function populate(note: Pick<Note, "title" | "folder" | "description" | "content" | "visibility" | "is_shared">) {
+  function populate(
+    note: Pick<
+      Note,
+      "title" | "folder" | "description" | "content" | "visibility" | "is_shared" | "original_language"
+    >,
+  ) {
     title.value = note.title;
     folder.value = note.folder ?? "";
     description.value = note.description ?? "";
     content.value = note.content;
     visibility.value = note.visibility;
     isShared.value = note.is_shared;
+    language.value = note.original_language;
   }
 
   // One body literal, reused for create and update — their shapes coincide
@@ -33,10 +43,29 @@ export function useNoteForm() {
     description: description.value.trim() || null,
     visibility: visibility.value,
     is_shared: isShared.value,
+    language: language.value,
   });
 
   const toCreateInput = (): CreateNoteInput => body();
   const toUpdateInput = (): UpdateNoteInput => body();
+  /** A version in another language carries only its own words. */
+  const toTranslationInput = (): TranslationInput => ({
+    title: title.value,
+    content: content.value,
+    description: description.value.trim() || null,
+  });
 
-  return { title, folder, description, content, visibility, isShared, populate, toCreateInput, toUpdateInput };
+  return {
+    title,
+    folder,
+    description,
+    content,
+    visibility,
+    isShared,
+    language,
+    populate,
+    toCreateInput,
+    toUpdateInput,
+    toTranslationInput,
+  };
 }

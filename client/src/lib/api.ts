@@ -4,11 +4,13 @@ import type {
   CreateNoteInput,
   DeleteNoteResult,
   Graph,
+  Language,
   ListNotesQuery,
   MeResponse,
   MintedToken,
   Note,
   NoteListLine,
+  TranslationInput,
   TreeNote,
   UpdateNoteInput,
 } from "./types";
@@ -74,7 +76,14 @@ export const api = {
     apiFetch<MeResponse>(`/api/auth/dev?email=${encodeURIComponent(email)}`, { noRetry: true }),
 
   // ── notes ─────────────────────────────────────────────────────────────────
-  getNote: (key: string) => apiFetch<Note>(notePath(key)),
+  /** In `language` when the note has a version in it; without one, in the
+   *  interface's (the server reads its cookie), else as written. */
+  getNote: (key: string, language?: Language) =>
+    apiFetch<Note>(language ? `${notePath(key)}?lang=${language}` : notePath(key)),
+  saveTranslation: (key: string, language: Language, input: TranslationInput) =>
+    apiFetch<Note>(`${notePath(key)}/translations/${language}`, put(input)),
+  deleteTranslation: (key: string, language: Language) =>
+    apiFetch<DeleteNoteResult>(`${notePath(key)}/translations/${language}`, del),
   createNote: (input: CreateNoteInput) => apiFetch<Note>("/api/notes", post(input)),
   updateNote: (key: string, input: UpdateNoteInput) => apiFetch<Note>(notePath(key), put(input)),
   deleteNote: (key: string) => apiFetch<DeleteNoteResult>(notePath(key), del),

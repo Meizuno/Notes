@@ -6,19 +6,25 @@ import { useImagePaste, type TextareaHost } from "../composables/useImagePaste";
 import { useMarkdownFormatter } from "../composables/useMarkdownFormatter";
 import { useScrollSync } from "../composables/useScrollSync";
 import { useVault } from "../composables/useVault";
-import { t } from "../lib/i18n";
+import { LOCALE_FLAGS, LOCALE_NAMES, LOCALES, t } from "../lib/i18n";
 import { applyMarkdown, type MarkdownAction } from "../lib/markdown-edit";
-import type { Visibility } from "../lib/types";
+import type { Language, Visibility } from "../lib/types";
 import MarkdownPreview from "./MarkdownPreview.vue";
 
 const props = defineProps<{
   saving?: boolean;
   submitLabel?: string;
+  /** Editing the note's version in this language, not the note as written:
+   *  folder, visibility and sharing are the note's, and are not offered. */
+  translation?: Language | null;
+  /** That version is there already, so it can be removed. */
+  canDeleteTranslation?: boolean;
 }>();
 
 const emit = defineEmits<{
   submit: [];
   cancel: [];
+  deleteTranslation: [];
 }>();
 
 const title = defineModel<string>("title", { default: "" });
@@ -27,6 +33,19 @@ const description = defineModel<string>("description", { default: "" });
 const content = defineModel<string>("content", { default: "" });
 const visibility = defineModel<Visibility>("visibility", { default: "PROTECTED" });
 const shared = defineModel<boolean>("shared", { default: false });
+const language = defineModel<Language>("language", { default: "en" });
+
+const languageMenu = computed(() =>
+  LOCALES.map((l) => ({
+    label: LOCALE_NAMES[l],
+    icon: LOCALE_FLAGS[l],
+    type: "checkbox" as const,
+    checked: l === language.value,
+    onSelect: () => {
+      language.value = l;
+    },
+  })),
+);
 
 // PUBLIC notes are shareable by definition — force the switch on (and the
 // template disables it) so its state can't contradict the tier. The server
@@ -249,10 +268,22 @@ function onSubmit() {
           />
         </div>
       </div>
-      <div class="mt-2 grid gap-2 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+      <!-- Which version this is, when it is not the note as written. -->
+      <div v-if="translation" class="mt-1 flex flex-wrap items-center gap-2 text-sm">
+        <UBadge
+          :icon="LOCALE_FLAGS[translation]"
+          :label="t('editor.version', { language: t(`languageIn.${translation}`) })"
+          color="primary"
+          variant="soft"
+          class="font-bold"
+        />
+        <span v-if="!canDeleteTranslation" class="text-muted">{{ t("editor.fromOriginal") }}</span>
+      </div>
+      <div class="mt-2 grid gap-2" :class="translation ? '' : 'sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]'">
         <!-- Native autocomplete: existing folders are offered as the path is
              typed, and any new path is accepted. Slashes nest. -->
         <UInput
+          v-if="!translation"
           v-model="folder"
           icon="i-lucide-folder"
           :placeholder="t('editor.folderPlaceholder')"
@@ -262,7 +293,7 @@ function onSubmit() {
           variant="soft"
           class="w-full"
         />
-        <datalist id="folder-suggestions">
+        <datalist v-if="!translation" id="folder-suggestions">
           <option v-for="opt in folderOptions" :key="opt" :value="opt" />
         </datalist>
         <UInput
@@ -359,6 +390,7 @@ function onSubmit() {
 
       <!-- Who can read it. -->
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-default/60 px-3 py-2 sm:px-4">
+        <template v-if="!translation">
         <UDropdownMenu :items="visibilityMenu" :ui="{ content: 'w-60' }">
           <UButton
             variant="soft"
@@ -372,6 +404,29 @@ function onSubmit() {
         <!-- Share-by-link. Orthogonal to the tier, except that PUBLIC forces
              it on (and disables it): a public note is shareable by definition. -->
         <USwitch v-model="shared" size="sm" :label="t('editor.sharedLink')" :disabled="visibility === 'PUBLIC'" />
+        <!-- The language it is written in. -->
+        <UDropdownMenu :items="languageMenu">
+          <UButton
+            variant="soft"
+            color="neutral"
+            size="sm"
+            :icon="LOCALE_FLAGS[language]"
+            :label="LOCALE_NAMES[language]"
+            :title="t('editor.writtenIn')"
+            :aria-label="`${t('editor.writtenIn')}: ${LOCALE_NAMES[language]}`"
+            trailing-icon="i-lucide-chevron-down"
+          />
+        </UDropdownMenu>
+        </template>
+        <UButton
+          v-else-if="canDeleteTranslation"
+          variant="ghost"
+          color="error"
+          size="sm"
+          icon="i-lucide-trash-2"
+          :label="t('editor.deleteVersion')"
+          @click="emit('deleteTranslation')"
+        />
         <span class="ml-auto hidden text-xs text-muted sm:inline">
           Markdown · <UKbd :value="MOD" size="sm" /> <UKbd value="s" size="sm" /> {{ t("editor.saves") }}
         </span>

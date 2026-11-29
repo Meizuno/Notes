@@ -88,6 +88,8 @@ describe("the note form's body", () => {
       description: null,
       visibility: "PROTECTED",
       is_shared: false,
+      // A new note is in the interface's language until said otherwise.
+      language: "en",
     });
   });
 
@@ -100,8 +102,17 @@ describe("the note form's body", () => {
       content: "# x",
       visibility: "PUBLIC",
       is_shared: true,
+      original_language: "cs",
     });
-    expect(form.toUpdateInput()).toMatchObject({ folder: "A/B", description: null, visibility: "PUBLIC", is_shared: true });
+    expect(form.toUpdateInput()).toMatchObject({
+      folder: "A/B",
+      description: null,
+      visibility: "PUBLIC",
+      is_shared: true,
+      language: "cs",
+    });
+    // A version in another language carries only its own words.
+    expect(form.toTranslationInput()).toEqual({ title: "T", content: "# x", description: null });
   });
 });
 

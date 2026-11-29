@@ -5,6 +5,11 @@ const uk: Messages = {
   language: {
     label: "Мова",
   },
+  languageIn: {
+    en: "англійською",
+    uk: "українською",
+    cs: "чеською",
+  },
   header: {
     toggleNavigation: "Показати навігацію",
     newNote: "Нова нотатка",
@@ -81,6 +86,12 @@ const uk: Messages = {
     empty: "Тут ще порожньо.",
     deleteTitle: "Видалити нотатку?",
     deleteDescription: "Нотатку буде видалено. Це не можна скасувати.",
+    versions: "Мовні версії",
+    original: "оригінал",
+    notTranslated: "Цієї нотатки ще немає {language} — ось вона мовою оригіналу, {original}.",
+    translate: "Перекласти",
+    deleteVersionTitle: "Видалити версію {language}?",
+    deleteVersionDescription: "Сама нотатка та інші її версії залишаться.",
   },
   visibility: {
     PRIVATE: { label: "Приватна", description: "Читаєте лише ви" },
@@ -105,6 +116,10 @@ const uk: Messages = {
     format: "Форматувати",
     formatFailed: "Не вдалося відформатувати",
     saves: "зберігає",
+    version: "Версія {language}",
+    fromOriginal: "Тут текст оригіналу — напишіть переклад замість нього.",
+    deleteVersion: "Видалити цю версію",
+    writtenIn: "Мова оригіналу",
     sharedLink: "Доступ за посиланням",
     tools: {
       heading: "Заголовок",
