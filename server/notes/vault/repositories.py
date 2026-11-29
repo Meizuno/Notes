@@ -1,4 +1,5 @@
 import re
+from collections.abc import Sequence
 from typing import Final
 
 import asyncpg
@@ -12,7 +13,9 @@ from notes.vault.models import (
     NoteListItem,
     NotePage,
     NoteSummary,
+    Term,
     Visibility,
+    parse_search,
 )
 
 # `id` is a uuid column, and comparing it with a slug that is not a UUID is an
@@ -31,9 +34,10 @@ _NOTE_COLUMNS: Final = (
     "id::text AS id, slug, title, folder, description, content,"
     " visibility::text AS visibility, is_shared, created_at, updated_at"
 )
-_LIST_COLUMNS: Final = (
-    "id::text AS id, slug, title, folder, content,"
-    " visibility::text AS visibility, updated_at"
+# A page of a list, read through the hits it was cut from (`n`).
+_PAGE_COLUMNS: Final = (
+    "n.id::text AS id, n.slug, n.title, n.folder, n.content,"
+    " n.visibility::text AS visibility, n.updated_at"
 )
 _SUMMARY_COLUMNS: Final = "id::text AS id, slug, title, folder, created_at, updated_at"
 
@@ -90,11 +94,56 @@ def escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def search_match(search: str, params: Params) -> str:
-    """Title or content, case-insensitively — what the GIN trigram indexes
-    are for. Parenthesized, so it can never widen the visibility OR."""
-    pattern = params.add(f"%{escape_like(search)}%")
-    return f"(title ILIKE {pattern} OR content ILIKE {pattern})"
+def _anywhere(text: str) -> str:
+    return f"%{escape_like(text)}%"
+
+
+# A search's words as a tsquery: each one as a prefix ('kube':*), all of them
+# required. Postgres splits the text with the same parser that built
+# search_vector (000003), so a search and a note agree on what a word is —
+# "node.js" and "e-mail" included. The lexemes are quoted for the tsquery
+# reader, which takes them as they are. NULL for text with no word in it,
+# and `@@ NULL` matches nothing, which sends the search to its fallback.
+PREFIX_QUERY: Final = (
+    "(SELECT string_agg("
+    "'''' || replace(replace(lexeme, '\\', '\\\\'), '''', '''''') || ''':*',"
+    " ' & ')::tsquery"
+    " FROM unnest(to_tsvector('simple', {text})))"
+)
+
+
+def search_match(terms: Sequence[Term], params: Params, *, words: bool) -> str:
+    """Every term, in the title or the text, case-insensitively.
+
+    `words` — the full-text index: a term's words as prefixes, and an exact
+    term (a phrase, `user_id`) also as written, checked on the notes the
+    words have left. Otherwise — the fallback when that finds nothing — every
+    term as a substring, inside words too ("netes" finds "Kubernetes"),
+    through the trigram indexes. Parenthesized, so it can never widen the
+    visibility OR.
+    """
+    clauses: list[str] = []
+    if words:
+        text = params.add(" ".join(term.text for term in terms))
+        clauses.append(f"search_vector @@ {PREFIX_QUERY.format(text=text)}")
+    for term in terms:
+        if words and not term.exact:
+            continue
+        pattern = params.add(_anywhere(term.text))
+        clauses.append(f"(title ILIKE {pattern} OR content ILIKE {pattern})")
+    return f"({' AND '.join(clauses)})"
+
+
+def title_rank(terms: Sequence[Term], params: Params) -> str:
+    """How much of a search the title holds: 3 every term, 1 some, 0 none.
+    Results go best first, and newest first within a rank."""
+    if not terms:
+        return "0"
+    patterns = params.add([_anywhere(term.text) for term in terms])
+    return (
+        f"((title ILIKE ALL ({patterns}::text[]))::int * 2"
+        f" + (title ILIKE ANY ({patterns}::text[]))::int)"
+    )
 
 
 def folder_match(folder: str, params: Params) -> str:
@@ -110,10 +159,13 @@ def folder_match(folder: str, params: Params) -> str:
     return f"(folder = {exact} OR folder LIKE {below})"
 
 
-def criteria_match(viewer: str | None, criteria: Criteria, params: Params) -> str:
+def criteria_match(
+    viewer: str | None, criteria: Criteria, params: Params, *, words: bool = True
+) -> str:
     clauses = [visible_to(viewer, params)]
-    if criteria.search:
-        clauses.append(search_match(criteria.search, params))
+    terms = parse_search(criteria.search)
+    if terms:
+        clauses.append(search_match(terms, params, words=words))
     if criteria.folder:
         clauses.append(folder_match(criteria.folder, params))
     return " AND ".join(clauses)
@@ -165,20 +217,54 @@ class SqlNoteRepository:
         self._connection = connection
 
     async def search(self, viewer: str | None, criteria: Criteria) -> NotePage:
+        """A page of a list or a search, and how many there are in all.
+
+        A search looks for its words first, through the full-text index; only
+        when no note has them does it look for them inside words too — slower,
+        and needed only when the words found nothing.
+        """
+        page = await self._page(viewer, criteria, words=True)
+        if page.total or not parse_search(criteria.search):
+            return page
+        return await self._page(viewer, criteria, words=False)
+
+    async def _page(
+        self, viewer: str | None, criteria: Criteria, *, words: bool
+    ) -> NotePage:
+        # One statement: the matches are found once, counted, ranked and cut
+        # to the page, and only the page's notes are read in full — the text
+        # of a match is never read just to be counted.
         params = Params()
-        where = criteria_match(viewer, criteria, params)
-        total = await self._connection.fetchval(
-            f"SELECT count(*) FROM notes WHERE {where}", *params.values
-        )
+        where = criteria_match(viewer, criteria, params, words=words)
+        rank = title_rank(parse_search(criteria.search), params)
         page = f"OFFSET {params.add(criteria.offset)}"
         if criteria.limit is not None:
             page = f"LIMIT {params.add(criteria.limit)} {page}"
         rows = await self._connection.fetch(
-            f"SELECT {_LIST_COLUMNS} FROM notes WHERE {where}"
-            f" ORDER BY updated_at DESC, id {page}",
+            "WITH hits AS ("
+            f"SELECT id, {rank} AS title_rank, updated_at,"
+            " count(*) OVER () AS total"
+            f" FROM notes WHERE {where}"
+            f" ORDER BY title_rank DESC, updated_at DESC, id {page})"
+            f" SELECT {_PAGE_COLUMNS}, hits.total"
+            " FROM hits JOIN notes n ON n.id = hits.id"
+            " ORDER BY hits.title_rank DESC, hits.updated_at DESC, hits.id",
             *params.values,
         )
-        return NotePage(items=[_to_item(row) for row in rows], total=int(total))
+        if rows:
+            total = int(rows[0]["total"])
+        elif criteria.offset:
+            # A page past the end: the count went with the rows it was on.
+            counting = Params()
+            where = criteria_match(viewer, criteria, counting, words=words)
+            total = int(
+                await self._connection.fetchval(
+                    f"SELECT count(*) FROM notes WHERE {where}", *counting.values
+                )
+            )
+        else:
+            total = 0
+        return NotePage(items=[_to_item(row) for row in rows], total=total)
 
     async def outline(self, viewer: str | None) -> list[NoteSummary]:
         params = Params()

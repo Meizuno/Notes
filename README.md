@@ -34,7 +34,8 @@ self-hosted, multi-user take on it.
   apps.
   - marked and DOMPurify render Markdown, and shiki highlights code.
   - d3-force draws the graph.
-- **Database:** PostgreSQL with `pg_trgm` for search.
+- **Database:** PostgreSQL: full-text search for words, and `pg_trgm` for text
+  inside words.
 - **Sign-in:** Google, limited to an allow-list of e-mails.
 
 The client is built to static files and served by the server, so one image

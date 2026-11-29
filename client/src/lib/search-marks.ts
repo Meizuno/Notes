@@ -7,13 +7,30 @@ export interface MarkedRun {
 const escape = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
+ * The query's terms as the server reads them (vault/models.py parse_search):
+ * a "quoted phrase" is one term, and the punctuation a sentence leaves on a
+ * word's ends ("postgres," "(index)") is not part of it.
+ */
+function termsOf(query: string): string[] {
+  const terms: string[] = [];
+  for (const [, phrase, word] of query.toLowerCase().matchAll(/"([^"]*)"|(\S+)/g)) {
+    const term =
+      phrase !== undefined
+        ? phrase.split(/\s+/).filter(Boolean).join(" ")
+        : (word ?? "").replace(/^["'«»“”,;:!?()[\]{}<>]+|["'«»“”,;:!?()[\]{}<>.]+$/g, "");
+    if (term) terms.push(term);
+  }
+  return terms;
+}
+
+/**
  * `text` cut into runs, the case-insensitive matches of the query's words
  * marked — for showing why a search result matched, as text (never HTML).
  * Words of one letter are left out unless the query is nothing else, or a
  * search for "a b" would mark every a in the snippet.
  */
 export function markMatches(text: string, query: string): MarkedRun[] {
-  const all = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const all = termsOf(query);
   const long = all.filter((w) => w.length > 1);
   const words = [...new Set(long.length ? long : all)];
   if (!text || !words.length) return text ? [{ text, hit: false }] : [];

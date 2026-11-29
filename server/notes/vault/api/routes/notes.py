@@ -55,7 +55,8 @@ async def list_notes(
         …
 
     Meta first, so the client can settle its loading state and pagination
-    before cards begin; items newest-updated first. Anonymous callers get
+    before cards begin; items newest-updated first, or for a search with
+    title matches first (vault/repositories.py). Anonymous callers get
     PUBLIC notes only.
     """
     page = await list_notes.execute(

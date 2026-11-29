@@ -5,12 +5,16 @@ import pytest
 
 from notes.vault.exceptions import InvalidNote, TitleRequired
 from notes.vault.models import (
+    SEARCH_TERMS_MAX,
     UNSET,
     NoteChanges,
+    Term,
     Visibility,
     changes_from,
     draft_from,
+    make_excerpts,
     make_snippet,
+    parse_search,
 )
 
 
@@ -33,6 +37,82 @@ class TestMakeSnippet:
     def test_the_leading_slice_is_120_trimmed(self):
         content = "  " + "x" * 200
         assert make_snippet(content) == "x" * 118 + "…"
+
+    def test_windows_the_earliest_match_of_any_term(self):
+        content = "a" * 100 + "late" + "b" * 100 + "early"
+        windowed = "…" + "a" * 40 + "late" + "b" * 40 + "…"
+        assert make_snippet(content, "early late") == windowed
+
+
+class TestParseSearch:
+    def test_words_in_any_case_and_order(self):
+        assert parse_search("  Kube  postgres ") == (
+            Term("Kube", exact=False),
+            Term("postgres", exact=False),
+        )
+
+    def test_a_quoted_phrase_is_exact(self):
+        assert parse_search('rust "first   water" go') == (
+            Term("rust", exact=False),
+            Term("first water", exact=True),
+            Term("go", exact=False),
+        )
+
+    def test_punctuation_inside_a_term_makes_it_exact(self):
+        terms = parse_search("user_id node.js c++ e-mail мʼята")
+        assert [t.exact for t in terms] == [True, True, True, True, False]
+
+    def test_a_sentence_leaves_its_punctuation_behind(self):
+        assert parse_search("postgres, (index) end. «тест»") == (
+            Term("postgres", exact=False),
+            Term("index", exact=False),
+            Term("end", exact=False),
+            Term("тест", exact=False),
+        )
+
+    def test_an_open_quote_is_just_a_character(self):
+        assert parse_search('"open words') == (
+            Term("open", exact=False),
+            Term("words", exact=False),
+        )
+
+    def test_nothing_to_look_for(self):
+        assert parse_search(None) == ()
+        assert parse_search('  ""  , . ') == ()
+
+    def test_a_term_twice_counts_once_and_there_is_a_ceiling(self):
+        assert parse_search("Rust rust RUST") == (Term("Rust", exact=False),)
+        many = " ".join(f"w{n}" for n in range(SEARCH_TERMS_MAX + 5))
+        assert len(parse_search(many)) == SEARCH_TERMS_MAX
+
+
+class TestMakeExcerpts:
+    def test_one_excerpt_per_term_in_the_notes_order(self):
+        content = "x" * 300 + "postgres" + "y" * 300 + "index" + "z" * 300
+        assert make_excerpts(content, "index postgres") == (
+            "…" + "x" * 80 + "postgres" + "y" * 80
+            + " … " + "y" * 80 + "index" + "z" * 80 + "…"
+        )
+
+    def test_a_match_already_shown_adds_no_excerpt(self):
+        # "index" is inside the window around "postgres": one excerpt, the
+        # one "postgres" opened, eighty characters past "postgres".
+        content = "x" * 200 + "postgres index" + "z" * 200
+        assert make_excerpts(content, "postgres index") == (
+            "…" + "x" * 80 + "postgres index" + "z" * 74 + "…"
+        )
+
+    def test_at_most_three_and_white_space_folded(self):
+        parts = [f"{'.' * 200}w{n}" for n in range(5)]
+        excerpts = make_excerpts("".join(parts), "w0 w1 w2 w3 w4") or ""
+        assert excerpts.count(" … ") == 2
+        assert "w3" not in excerpts
+        assert make_excerpts("a\n\n  b needle c", "needle") == "a b needle c"
+
+    def test_without_a_match_it_is_the_beginning(self):
+        assert make_excerpts("abc", "zzz") == "abc"
+        assert make_excerpts("abc") == "abc"
+        assert make_excerpts("", "x") is None
 
 
 class TestChangesFrom:

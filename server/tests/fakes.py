@@ -24,7 +24,9 @@ from notes.vault.models import (
     NoteListItem,
     NotePage,
     NoteSummary,
+    Term,
     Visibility,
+    parse_search,
 )
 
 _UUID = re.compile(
@@ -85,6 +87,23 @@ class StoredNote:
         self.note = note
         self.owner = owner
         self.deleted = deleted
+
+
+def _has_text(note: Note, text: str) -> bool:
+    needle = text.lower()
+    return needle in note.title.lower() or needle in note.content.lower()
+
+
+def _has_word(note: Note, term: Term) -> bool:
+    words = re.findall(r"[^\W_]+", f"{note.title} {note.content}".lower())
+    parts = re.findall(r"[^\W_]+", term.text.lower())
+    begun = all(any(word.startswith(part) for word in words) for part in parts)
+    return begun and (not term.exact or _has_text(note, term.text))
+
+
+def _title_rank(note: Note, terms: tuple[Term, ...]) -> int:
+    held = [term.text.lower() in note.title.lower() for term in terms]
+    return (2 if held and all(held) else 0) + (1 if any(held) else 0)
 
 
 class FakeNoteRepository:
@@ -153,16 +172,18 @@ class FakeNoteRepository:
     async def search(self, viewer: str | None, criteria: Criteria) -> NotePage:
         self.searches.append((viewer, criteria))
         found = [r.note for r in self.rows if self._visible(r, viewer)]
-        if criteria.search:
-            needle = criteria.search.lower()
-            found = [
-                n
-                for n in found
-                if needle in n.title.lower() or needle in n.content.lower()
-            ]
         if criteria.folder:
             found = [n for n in found if self._in_folder(n, criteria.folder)]
+        terms = parse_search(criteria.search)
+        if terms:
+            # The SQL's rule: the words, each as the start of a word (and an
+            # exact term as written too); failing that, every term anywhere.
+            words = [n for n in found if all(_has_word(n, t) for t in terms)]
+            found = words or [
+                n for n in found if all(_has_text(n, t.text) for t in terms)
+            ]
         found.sort(key=lambda n: n.updated_at, reverse=True)
+        found.sort(key=lambda n: _title_rank(n, terms), reverse=True)
         window = found[criteria.offset :]
         if criteria.limit is not None:
             window = window[: criteria.limit]

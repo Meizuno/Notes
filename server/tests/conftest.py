@@ -178,17 +178,22 @@ async def add_note(
     is_shared: bool = False,
     is_deleted: bool = False,
     description: str | None = None,
+    created_at: datetime | None = None,
     updated_at: datetime | None = None,
 ) -> str:
     """A note written straight into the table, as Prisma left them. Returns
-    its id."""
+    its id.
+
+    The clock gives both timestamps unless they are named, to the millisecond:
+    two notes added one after the other can share one, so a test that relies
+    on their order names it."""
     note_id: str = await pool.fetchval(
         """
         INSERT INTO notes (id, slug, user_id, title, folder, content, visibility,
                            is_shared, is_deleted, description, created_at, updated_at)
         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6::note_visibility, $7, $8,
-                $9, clock_timestamp() AT TIME ZONE 'UTC',
-                COALESCE($10::timestamp, clock_timestamp() AT TIME ZONE 'UTC'))
+                $9, COALESCE($10::timestamp, clock_timestamp() AT TIME ZONE 'UTC'),
+                COALESCE($11::timestamp, clock_timestamp() AT TIME ZONE 'UTC'))
         RETURNING id::text
         """,
         slug,
@@ -200,6 +205,7 @@ async def add_note(
         is_shared,
         is_deleted,
         description,
+        created_at,
         updated_at,
     )
     return note_id

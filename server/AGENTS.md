@@ -124,6 +124,26 @@ listed, never editable by a stranger.
 The folder filter stops at a path boundary (`folder = X OR folder LIKE 'X/%'`);
 the Nuxt app's bare prefix took "Programming2" with "Programming".
 
+**Search** (`search_match`, one rule for the sidebar, MCP `list_notes` and the
+prompts) is by words, for an agent that sends a few keywords:
+
+- `vault/models.py parse_search` splits the query into terms: words, and
+  `"quoted phrases"`. A word is letters and digits and finds the words it
+  begins ("kube" → "Kubernetes"). A phrase, or a term with other characters
+  in it (`user_id`, `node.js`), must also appear as written.
+- Every term is required, in any order, in the title or the text. The words
+  go through `search_vector` (migration 000003: `simple` config, a prefix
+  tsquery built by Postgres's own parser, so a query and a note agree on what
+  a word is). Exact terms are then checked with ILIKE on what the index left.
+- Only when that finds nothing does it look for the terms inside words, by
+  ILIKE through the trigram indexes ("netes" → "Kubernetes").
+- Order: every term in the title, then some, then none; newest within each.
+  Counting, ranking and the page are one statement, and only the page's notes
+  are read in full.
+- The vector leaves out pasted data-URI images and stops at 200 000
+  characters: a tsvector over 1 MB would refuse the save. The fallback still
+  finds a word past that point.
+
 `FakeNoteRepository` in `tests/fakes.py` carries the same rule in Python, so a
 use-case test cannot pass against behaviour production does not have.
 
@@ -192,9 +212,11 @@ route so the body is validated before the session, as the Nuxt handlers did.
 - **Timestamps** are `shared/text.iso()`: `2026-05-22T12:00:00.260Z`.
 - **Lengths and trims** count as JavaScript did (`js_length`, `trim`): zod's
   `.max(300)` counted UTF-16 units.
-- **`GET /api/notes`** streams NDJSON: a meta line, then items, 30 ms apart.
+- **`GET /api/notes`** streams NDJSON: a meta line, then the items.
 - **MCP** tool names, descriptions and input schemas are the Node server's,
-  zod-to-json-schema spelling included; results are compact JSON text.
+  zod-to-json-schema spelling included; results are compact JSON text. The one
+  change made on purpose: `list_notes` searches by words (see Search above),
+  says so in its description, and its `snippet` is up to three excerpts.
 - Slugs are fixed at creation and come from `vault/slugs.py`, which must keep
   giving `tests/vault/slug_cases.json`'s answers.
 

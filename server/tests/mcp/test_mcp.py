@@ -16,16 +16,23 @@ from notes.vault.use_cases.update_note import UpdateNoteUseCase
 from tests.conftest import add_note, add_user, sign_in
 from tests.fakes import FakeNoteRepository
 
-# The descriptions are part of the contract: the model reads them.
+# The descriptions are part of the contract: the model reads them. The Nuxt
+# app's, but for list_notes, rewritten with its search: by words, title first.
 NUXT_DESCRIPTIONS = {
     "list_notes": (
-        "List or search notes in the vault. Optional `query` matches against title "
-        "and content (case-insensitive substring, trigram-indexed); optional "
-        "`folder` is a slash-separated prefix that also includes nested folders "
-        '(e.g. "Programming" matches notes in "Programming/Rust"). Returns items '
-        "(id, title, folder, hasContent, updatedAt, visibility, and snippet when a "
-        "query matched the content), total count, and hasMore flag. Use get_note "
-        "for full content. Default limit is 20."
+        "List or search notes in the vault. Optional `query` finds notes with "
+        "every one of its words, in any order, in the title or content "
+        '(case-insensitive); a word also finds the longer words it begins ("kube" '
+        'finds "Kubernetes"). Put a phrase in double quotes to find it word for '
+        "word; a term with punctuation in it (user_id, node.js) is matched as "
+        "written too. If no note has the words, they are looked for inside other "
+        'words as well ("netes" finds "Kubernetes"). Notes with the words in the '
+        "title come first, then the most recently updated. Optional `folder` is a "
+        'slash-separated prefix that also includes nested folders (e.g. "Programming" '
+        'matches notes in "Programming/Rust"). Returns items (id, title, folder, '
+        "hasContent, updatedAt, visibility, and snippet: up to three excerpts "
+        "around the query's matches, or the beginning of the note), total count, "
+        "and hasMore flag. Use get_note for full content. Default limit is 20."
     ),
     "get_note": (
         "Get full note by id. Returns title, description, content (CommonMark + "
@@ -313,6 +320,26 @@ class TestOverHttp:
         result = await _rpc(client, "tools/call", {"name": "get_note", "arguments": {}})
         assert result["isError"] is True
         assert "Input validation error" in result["content"][0]["text"]
+
+    async def test_a_search_by_words_with_excerpts(self, client, pool):
+        far = "x" * 300
+        await add_note(
+            pool,
+            slug="tuning",
+            content=f"About postgres.{far}Then the index, last.{far}",
+        )
+        await add_note(pool, slug="titled", title="Postgres index", content="short")
+        await add_note(pool, slug="other", content="postgres alone")
+        await sign_in(client, "dev@example.com")
+
+        listed, _ = await _tool(client, "list_notes", {"query": "index postgres"})
+
+        assert listed["total"] == 2
+        titled, tuning = listed["items"]
+        assert titled["title"] == "Postgres index"  # the title first
+        assert tuning["snippet"].startswith("About postgres.")
+        assert " … " in tuning["snippet"]
+        assert "Then the index, last." in tuning["snippet"]
 
     async def test_text_is_compact_json_with_iso_timestamps(self, client, pool):
         await add_note(pool, slug="n", content="é")

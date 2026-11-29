@@ -7,14 +7,16 @@ objects; here the SQL and its parameters. What the SQL MEANS is proved
 against Postgres in tests/vault/repositories/.
 """
 
-from notes.vault.models import Criteria
+from notes.vault.models import Criteria, parse_search
 from notes.vault.repositories import (
+    PREFIX_QUERY,
     Params,
     criteria_match,
     escape_like,
     folder_match,
     key_match,
     search_match,
+    title_rank,
     visible_to,
 )
 
@@ -74,10 +76,15 @@ class TestCriteria:
         assert where == (
             "is_deleted = false AND (visibility <> 'PRIVATE'"
             " OR (visibility = 'PRIVATE' AND user_id = $1))"
-            " AND (title ILIKE $2 OR content ILIKE $2)"
+            f" AND (search_vector @@ {PREFIX_QUERY.format(text='$2')})"
             " AND (folder = $3 OR folder LIKE $4)"
         )
-        assert params.values == ["u1", "%foo%", "F", "F/%"]
+        assert params.values == ["u1", "foo", "F", "F/%"]
+
+    def test_the_fallback_is_and_wrapped_too(self):
+        params = Params()
+        where = criteria_match("u1", Criteria(search="foo"), params, words=False)
+        assert where.endswith(" AND ((title ILIKE $2 OR content ILIKE $2))")
 
     def test_the_folder_filter_stops_at_a_path_boundary(self):
         # The fix: "Programming" no longer takes "Programming2".
@@ -88,5 +95,50 @@ class TestCriteria:
     def test_wildcards_in_the_text_mean_themselves(self):
         assert escape_like("100%_a\\b") == "100\\%\\_a\\\\b"
         params = Params()
-        search_match("50%", params)
+        search_match(parse_search("50%"), params, words=False)
         assert params.values == ["%50\\%%"]
+
+
+class TestSearchMatch:
+    def test_words_go_to_the_index_together(self):
+        params = Params()
+        sql = search_match(parse_search("kube Postgres"), params, words=True)
+        assert sql == f"(search_vector @@ {PREFIX_QUERY.format(text='$1')})"
+        assert params.values == ["kube Postgres"]
+
+    def test_an_exact_term_is_also_checked_as_written(self):
+        params = Params()
+        terms = parse_search('kube "first water" user_id')
+        sql = search_match(terms, params, words=True)
+        assert sql == (
+            f"(search_vector @@ {PREFIX_QUERY.format(text='$1')}"
+            " AND (title ILIKE $2 OR content ILIKE $2)"
+            " AND (title ILIKE $3 OR content ILIKE $3))"
+        )
+        assert params.values == [
+            "kube first water user_id",
+            "%first water%",
+            "%user\\_id%",
+        ]
+
+    def test_the_fallback_wants_every_term_anywhere(self):
+        params = Params()
+        sql = search_match(parse_search("netes tips"), params, words=False)
+        assert sql == (
+            "((title ILIKE $1 OR content ILIKE $1)"
+            " AND (title ILIKE $2 OR content ILIKE $2))"
+        )
+        assert params.values == ["%netes%", "%tips%"]
+
+
+class TestTitleRank:
+    def test_nothing_to_rank_without_a_search(self):
+        assert title_rank((), Params()) == "0"
+
+    def test_every_term_counts_more_than_some(self):
+        params = Params()
+        assert title_rank(parse_search("a b"), params) == (
+            "((title ILIKE ALL ($1::text[]))::int * 2"
+            " + (title ILIKE ANY ($1::text[]))::int)"
+        )
+        assert params.values == [["%a%", "%b%"]]

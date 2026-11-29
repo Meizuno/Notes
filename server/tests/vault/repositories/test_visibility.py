@@ -138,6 +138,96 @@ class TestSearch:
         assert page.total == 5
         assert [item.slug for item in page.items] == ["n3", "n2"]
 
+    async def test_a_page_past_the_end_still_knows_the_total(self, pool, notes):
+        for n in range(3):
+            await add_note(pool, slug=f"n{n}", content="kubernetes")
+        page = await notes.search("u", Criteria(search="kube", limit=2, offset=5))
+        assert (page.total, page.items) == (3, [])
+
+
+async def _ranked(
+    notes: SqlNoteRepository, search: str, viewer: str = "u"
+) -> list[str]:
+    page = await notes.search(viewer, Criteria(search=search, limit=100))
+    return [item.slug for item in page.items]
+
+
+class TestSearchByWords:
+    """What an agent's search means: every word, any order, words begun."""
+
+    async def test_every_word_in_any_order_side_by_side_or_not(self, pool, notes):
+        await add_note(pool, slug="both", content="index tuning for postgres")
+        await add_note(pool, slug="one", content="postgres only")
+        assert await _ranked(notes, "postgres index") == ["both"]
+
+    async def test_a_word_finds_the_words_it_begins(self, pool, notes):
+        await add_note(pool, slug="k8s", content="Kubernetes in production")
+        await add_note(pool, slug="ua", title="Мої думки")
+        assert await _ranked(notes, "kube") == ["k8s"]
+        assert await _ranked(notes, "ДУМ") == ["ua"]  # lower-cased, Cyrillic too
+
+    async def test_a_quoted_phrase_is_word_for_word(self, pool, notes):
+        await add_note(pool, slug="phrase", content="the first water of spring")
+        await add_note(pool, slug="apart", content="water came first")
+        assert await _ranked(notes, '"first water"') == ["phrase"]
+        assert sorted(await _ranked(notes, "first water")) == ["apart", "phrase"]
+
+    async def test_punctuation_makes_a_term_exact(self, pool, notes):
+        await add_note(pool, slug="snake", content="the user_id column")
+        await add_note(pool, slug="spaced", content="a user and an id")
+        assert await _ranked(notes, "user_id") == ["snake"]
+
+    async def test_inside_words_only_when_the_words_found_nothing(self, pool, notes):
+        await add_note(pool, slug="k8s", content="kubernetes")
+        await add_note(pool, slug="mini", content="minikube")
+        # "netes" begins no word: the substring fallback finds it.
+        assert await _ranked(notes, "netes") == ["k8s"]
+        # "kube" begins one, so "minikube" is not looked inside for it.
+        assert await _ranked(notes, "kube") == ["k8s"]
+
+    async def test_the_title_first_then_the_newest(self, pool, notes):
+        old, new = datetime(2026, 1, 1), datetime(2026, 2, 1)
+        await add_note(pool, slug="text-new", content="rust tips", updated_at=new)
+        await add_note(pool, slug="text-old", content="rust tips", updated_at=old)
+        await add_note(
+            pool, slug="half-title", title="Rust", content="tips", updated_at=old
+        )
+        await add_note(pool, slug="whole-title", title="Rust tips", updated_at=old)
+        assert await _ranked(notes, "rust tips") == [
+            "whole-title",
+            "half-title",
+            "text-new",
+            "text-old",
+        ]
+
+    async def test_the_fallback_keeps_to_what_the_viewer_may_see(self, pool, notes):
+        for slug, owner, visibility in [
+            ("mine", "alice", "PRIVATE"),
+            ("theirs", "bob", "PRIVATE"),
+            ("open", "bob", "PROTECTED"),
+        ]:
+            await add_note(
+                pool, slug=slug, owner=owner, visibility=visibility, content="secret"
+            )
+        assert sorted(await _ranked(notes, "ecre", viewer="alice")) == ["mine", "open"]
+
+    async def test_pasted_images_are_not_indexed_but_still_found(
+        self, pool, notes, connection
+    ):
+        image = "![x](data:image/png;base64,QUJDREVGR0hJSktMTU5PUFFSU1RVVldY)"
+        await add_note(pool, slug="pic", content=f"a chart {image}")
+        vector = await connection.fetchval(
+            "SELECT search_vector::text FROM notes WHERE slug = 'pic'"
+        )
+        assert "chart" in vector
+        assert "qujdrevgr0hjsktmtu5puffsu1rvvldy" not in vector.lower()
+        # Not a word anybody types; if they do, the fallback reads the text.
+        assert await _ranked(notes, "QUJDREVGR0hJ") == ["pic"]
+
+    async def test_a_word_past_the_indexed_part_is_still_found(self, pool, notes):
+        await add_note(pool, slug="long", content="filler " * 30_000 + "zebra")
+        assert await _ranked(notes, "zebra") == ["long"]
+
 
 class TestFolderFilter:
     async def test_takes_the_folder_and_below_but_not_a_sibling_sharing_a_prefix(

@@ -3,7 +3,9 @@
 Same five tools as the Nuxt app's server/utils/mcp/notes.ts — names,
 descriptions, parameters and result JSON — and the input schemas spelled as
 the Node SDK published them (zod-to-json-schema, draft-07), so a client sees
-the same tools/list it always has.
+the tools/list it always has. One change on purpose: list_notes searches by
+words rather than one substring, ranks title matches first and gives a few
+excerpts, and its description says so — a model reads it to search well.
 
 Every tool calls a vault use case, never a repository: whatever the HTTP API
 refuses, a tool refuses for the same reason. The user is the caller the
@@ -28,7 +30,7 @@ from pydantic import (
 
 from notes.shared.text import iso
 from notes.vault.exceptions import NoteNotFound, TitleRequired
-from notes.vault.models import UNSET, Criteria, Visibility, make_snippet
+from notes.vault.models import UNSET, Criteria, Visibility, make_excerpts
 from notes.vault.use_cases.create_note import CreateNoteCommand, CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteCommand, DeleteNoteUseCase
 from notes.vault.use_cases.list_notes import ListNotesCommand, ListNotesUseCase
@@ -70,12 +72,19 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="list_notes",
         description=(
-            "List or search notes in the vault. Optional `query` matches against "
-            "title and content (case-insensitive substring, trigram-indexed); "
-            "optional `folder` is a slash-separated prefix that also includes "
-            'nested folders (e.g. "Programming" matches notes in '
-            '"Programming/Rust"). Returns items (id, title, folder, hasContent, '
-            "updatedAt, visibility, and snippet when a query matched the content), "
+            "List or search notes in the vault. Optional `query` finds notes "
+            "with every one of its words, in any order, in the title or content "
+            "(case-insensitive); a word also finds the longer words it begins "
+            '("kube" finds "Kubernetes"). Put a phrase in double quotes to find '
+            "it word for word; a term with punctuation in it (user_id, node.js) "
+            "is matched as written too. If no note has the words, they are "
+            'looked for inside other words as well ("netes" finds "Kubernetes"). '
+            "Notes with the words in the title come first, then the most "
+            "recently updated. Optional `folder` is a slash-separated prefix "
+            'that also includes nested folders (e.g. "Programming" matches notes '
+            'in "Programming/Rust"). Returns items (id, title, folder, '
+            "hasContent, updatedAt, visibility, and snippet: up to three "
+            "excerpts around the query's matches, or the beginning of the note), "
             "total count, and hasMore flag. Use get_note for full content. "
             "Default limit is 20."
         ),
@@ -84,8 +93,9 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                 "query": {
                     "type": "string",
                     "description": (
-                        "Keyword matched against title and content. "
-                        "Omit to list all notes."
+                        "Words to find, all of them, in any order; "
+                        '"a quoted phrase" for exact wording. '
+                        "Omit to list all notes, newest first."
                     ),
                 },
                 "folder": {
@@ -345,7 +355,7 @@ async def _list_notes(args: ListNotesArguments, user_id: str, vault: VaultTools)
                 "folder": note.folder,
                 "visibility": note.visibility.value,
                 "hasContent": len(note.content) > 0,
-                "snippet": make_snippet(note.content, args.query),
+                "snippet": make_excerpts(note.content, args.query),
                 "updatedAt": iso(note.updated_at),
             }
             for note in page.items
