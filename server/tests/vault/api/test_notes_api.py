@@ -2,6 +2,7 @@
 
 import json
 import re
+from datetime import datetime
 from typing import Any
 
 import pytest
@@ -191,8 +192,21 @@ class TestWrites:
 
 class TestTreeAndGraph:
     async def test_tree_is_oldest_first_and_cheap(self, client, pool):
-        await add_note(pool, slug="first", visibility="PUBLIC", folder="F")
-        await add_note(pool, slug="second", visibility="PUBLIC")
+        # Named: added back to back, the two can share a millisecond, and the
+        # tie then goes to their random ids — this test failed on CI that way.
+        await add_note(
+            pool,
+            slug="first",
+            visibility="PUBLIC",
+            folder="F",
+            created_at=datetime(2026, 1, 1, 0, 0, 0),
+        )
+        await add_note(
+            pool,
+            slug="second",
+            visibility="PUBLIC",
+            created_at=datetime(2026, 1, 1, 0, 0, 1),
+        )
         body = (await client.get("/api/notes/tree")).json()
         assert [n["slug"] for n in body] == ["first", "second"]
         assert list(body[0]) == ["id", "slug", "title", "folder", "created_at"]
