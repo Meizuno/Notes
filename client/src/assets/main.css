@@ -16,8 +16,12 @@
   --app-card-shadow: 0 1px 2px rgb(30 60 90 / 0.04), 0 22px 40px -28px rgb(30 60 90 / 0.4);
   /* The sticky header, which sticky asides and full-height panes measure from. */
   --app-header: calc(3.5rem + 1px);
-  /* The whole rem scale grows a little with the viewport, as in Forma. */
-  font-size: clamp(13.5px, 12px + 0.55vw, 17.5px);
+  /* The whole rem scale grows a little with the viewport, from 15px on a
+     phone to 16px from a laptop up, and everything keeps its proportion to it.
+     Forma's scale runs from 13.5px to 17.5px: past ~1000px every button and
+     menu was 10% larger than usual, while a note's text on a phone came to
+     14.4px. */
+  font-size: clamp(15px, 14.25px + 0.2vw, 16px);
 }
 .dark {
   --app-backdrop: linear-gradient(165deg, #130f22 0%, #0b1220 50%, #1a0f18 100%);

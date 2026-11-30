@@ -428,7 +428,8 @@ function onSubmit() {
           <!-- One child, so its size tells the scroll sync the render moved. -->
           <div>
             <p class="mb-2 text-[0.7rem] font-extrabold uppercase tracking-wider text-dimmed">{{ t("editor.preview") }}</p>
-            <div v-if="previewSource.trim()" class="prose max-w-none text-default">
+            <!-- The size the note is read at (NoteContent). -->
+            <div v-if="previewSource.trim()" class="prose max-w-none text-[1.02rem] text-default">
               <MarkdownPreview :value="previewSource" />
             </div>
             <p v-else class="text-sm text-muted italic">{{ t("editor.nothingToPreview") }}</p>
