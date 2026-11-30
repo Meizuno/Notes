@@ -32,8 +32,10 @@ from notes.shared.exceptions import NotesError
 SERVER_NAME: Final = "notes"
 SERVER_VERSION: Final = "1.0.0"
 
-# Where the endpoint leaves the caller's user id on the request's state.
+# Where the endpoint leaves the caller's user id on the request's state, and
+# the name of the API token it came with (None for a session).
 USER_KEY: Final = "notes_mcp_user"
+TOKEN_KEY: Final = "notes_mcp_token"  # noqa: S105 - a state key, not a secret
 
 OpenVault = Callable[[], AbstractAsyncContextManager[VaultTools]]
 
@@ -64,6 +66,12 @@ def _user_of(ctx: ServerRequestContext[Any, Any]) -> str | None:
     return user if isinstance(user, str) else None
 
 
+def _token_of(ctx: ServerRequestContext[Any, Any]) -> str | None:
+    request = ctx.request
+    token = None if request is None else getattr(request.state, TOKEN_KEY, None)
+    return token if isinstance(token, str) else None
+
+
 def build_server(open_vault: OpenVault, observe: ObserveTool) -> Server[Any]:
     """The server, with the tools reaching the vault through `open_vault` —
     a connection and the use cases over it, for the length of one call —
@@ -86,11 +94,13 @@ def build_server(open_vault: OpenVault, observe: ObserveTool) -> Server[Any]:
         )
 
     async def answer(
-        user_id: str, params: types.CallToolRequestParams
+        user_id: str, token: str | None, params: types.CallToolRequestParams
     ) -> tuple[types.CallToolResult, str]:
         try:
             async with open_vault() as vault:
-                payload = await call_tool(params.name, params.arguments, user_id, vault)
+                payload = await call_tool(
+                    params.name, params.arguments, user_id, vault, token=token
+                )
         except ToolCallRefused as refused:
             return _text(str(refused), error=True), "refused"
         except NotesError as failed:
@@ -112,7 +122,7 @@ def build_server(open_vault: OpenVault, observe: ObserveTool) -> Server[Any]:
         if user_id is None:  # pragma: no cover - the endpoint always sets it
             return _text("Unauthorized", error=True)
         started = time.perf_counter()
-        result, outcome = await answer(user_id, params)
+        result, outcome = await answer(user_id, _token_of(ctx), params)
         tool = params.name if params.name in TOOL_NAMES else "unknown"
         observe(tool, outcome, time.perf_counter() - started)
         return result
