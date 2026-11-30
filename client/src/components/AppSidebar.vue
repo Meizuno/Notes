@@ -33,7 +33,7 @@ watch(
     :title="t('nav.label')"
     :description="t('nav.description')"
     :ui="{
-      content: 'max-w-[21rem] rounded-e-[1.75rem]',
+      content: 'max-w-[21rem] rounded-e-(--radius-card)',
       header: 'min-h-0 border-0 px-4 pt-4 pb-0 sm:px-4',
       description: 'sr-only',
       body: 'p-0 sm:p-0',

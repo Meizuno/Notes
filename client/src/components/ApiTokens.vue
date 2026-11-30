@@ -114,7 +114,7 @@ watch(open, (isOpen) => {
     <template #body>
       <div
         v-if="minted"
-        class="mb-4 rounded-lg border border-primary/40 bg-primary/5 p-3"
+        class="mb-4 rounded-(--radius-box) border border-primary/40 bg-primary/5 p-3"
       >
         <p class="text-sm font-medium text-highlighted">{{ t("tokens.newToken") }}</p>
         <p class="mt-0.5 text-xs text-muted">{{ t("tokens.copyNow") }}</p>

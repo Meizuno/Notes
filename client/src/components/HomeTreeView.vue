@@ -158,7 +158,7 @@ const getKey = (item: TreeItem) => item.value;
       :get-key="getKey"
       size="md"
       color="primary"
-      :ui="{ link: 'rounded-xl font-semibold', linkLeadingIcon: 'text-dimmed' }"
+      :ui="{ link: 'rounded-(--radius-chip) font-semibold', linkLeadingIcon: 'text-dimmed' }"
     />
 
     <div v-else-if="notes" class="flex flex-col items-center gap-3 px-4 py-14 text-center">

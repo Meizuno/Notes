@@ -613,7 +613,7 @@ onBeforeUnmount(() => {
       <li
         v-for="item in legend"
         :key="item.name"
-        class="flex items-center gap-1.5 rounded-full bg-default/80 px-2.5 py-1 text-xs font-bold text-toned shadow-[0_4px_12px_-8px_rgb(30_60_90/0.4)] backdrop-blur dark:bg-elevated/80 dark:shadow-none"
+        class="flex items-center gap-1.5 rounded-(--radius-chip) bg-default/80 px-2.5 py-1 text-xs font-bold text-toned shadow-[0_4px_12px_-8px_rgb(30_60_90/0.4)] backdrop-blur dark:bg-elevated/80 dark:shadow-none"
       >
         <span class="size-2 rounded-full" :style="{ background: item.color }" />
         {{ item.name }}
@@ -622,7 +622,7 @@ onBeforeUnmount(() => {
 
     <div
       v-if="nodes.length"
-      class="absolute right-3 bottom-3 flex flex-col gap-0.5 rounded-full bg-default/85 p-1 shadow-[0_6px_18px_-10px_rgb(30_60_90/0.45)] backdrop-blur dark:bg-elevated/85 dark:shadow-none dark:ring-1 dark:ring-white/6"
+      class="absolute right-3 bottom-3 flex flex-col gap-0.5 rounded-(--radius-control) bg-default/85 p-1 shadow-[0_6px_18px_-10px_rgb(30_60_90/0.45)] backdrop-blur dark:bg-elevated/85 dark:shadow-none dark:ring-1 dark:ring-white/6"
       @pointerdown.stop
       @wheel.stop
     >

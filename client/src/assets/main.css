@@ -4,6 +4,19 @@
    a page uses) — the font of the owner's other apps (Forma). */
 @import "@fontsource-variable/nunito";
 
+/* Corners, largest to smallest, in one place. Used as rounded-(--radius-card)
+   and so on — that form, not rounded-card: Nuxt UI merges a component's
+   classes with tailwind-merge, which knows a variable radius as a radius and
+   drops the component's own rounded-md, but would keep both of a named one.
+   Smaller than Forma's pills and 28px cards — a place to read is calmer
+   with quieter corners. Things that are round (an avatar, a dot) stay so. */
+@theme {
+  --radius-card: 0.75rem; /* cards, dialogs, the sidebar's panel */
+  --radius-box: 0.5rem; /* inside a card: code, tables, charts, menus, toasts */
+  --radius-control: 0.5rem; /* buttons and fields */
+  --radius-chip: 0.375rem; /* tags, badges, list rows, menu items */
+}
+
 /* ───── The family look ────────────────────────────────────────────
    Forma's shell, in Notes' own hue: a soft gradient wash behind
    everything, white cards with a long faint shadow on it, slate text.
@@ -69,7 +82,7 @@ p {
 @layer components {
   /* A card that is not a UCard: the tree, the graph, a note. */
   .surface {
-    border-radius: 1.75rem;
+    border-radius: var(--radius-card);
     background: var(--ui-bg);
     box-shadow: var(--app-card-shadow);
   }

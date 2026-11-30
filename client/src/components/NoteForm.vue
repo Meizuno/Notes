@@ -392,14 +392,14 @@ function onSubmit() {
           />
         </UTooltip>
         <!-- Small screens: write or look. -->
-        <div class="flex shrink-0 gap-0.5 rounded-full bg-elevated p-0.5 lg:hidden" role="tablist">
+        <div class="flex shrink-0 gap-0.5 rounded-(--radius-control) bg-elevated p-0.5 lg:hidden" role="tablist">
           <button
             v-for="m in (['edit', 'preview'] as const)"
             :key="m"
             type="button"
             role="tab"
             :aria-selected="mode === m"
-            class="rounded-full px-3 py-1 text-xs font-bold transition-colors"
+            class="rounded-(--radius-chip) px-3 py-1 text-xs font-bold transition-colors"
             :class="mode === m ? 'bg-default text-highlighted shadow-sm' : 'text-muted hover:text-highlighted'"
             @click="mode = m"
           >
