@@ -39,7 +39,9 @@ export const PROSE = {
   copy: "kb-copy absolute right-2 top-2 z-10 inline-flex items-center justify-center rounded-full bg-default/80 p-1.5 text-muted shadow-sm hover:text-highlighted",
   pre: "p-3 sm:p-4 text-sm leading-relaxed rounded-2xl border border-default bg-elevated/60 overflow-x-auto max-w-full min-w-0 whitespace-pre",
   // prose/table.global.vue, td, th — and Nuxt UI's thead / tr
-  tableWrap: "my-4 overflow-x-auto rounded-2xl border border-default max-w-full min-w-0",
+  // prose-table-wrap: its scrolling, and the header row that stays in sight,
+  // are main.css's and useStickyTables'.
+  tableWrap: "prose-table-wrap my-4 rounded-2xl border border-default max-w-full min-w-0",
   table: "prose-grid-table text-sm",
   thead: "bg-muted",
   tr: "[&:first-child>th:first-child]:rounded-ss-2xl [&:first-child>th:last-child]:rounded-se-2xl [&:last-child>td:first-child]:rounded-es-2xl [&:last-child>td:last-child]:rounded-ee-2xl",

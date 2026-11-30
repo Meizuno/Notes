@@ -19,6 +19,7 @@ import { useRouter } from "vue-router";
 
 import { useChart } from "../composables/useChart";
 import { useHighlight } from "../composables/useHighlight";
+import { useStickyTables } from "../composables/useStickyTables";
 import { api } from "../lib/api";
 import { t } from "../lib/i18n";
 import { lexMarkdown, renderTokens, setTaskChecked } from "../lib/markdown";
@@ -40,6 +41,7 @@ const router = useRouter();
 
 const source = ref(props.content);
 const proseRef = ref<HTMLElement | null>(null);
+useStickyTables(proseRef);
 
 // Parse once. The blocks are not reactive state: they never change for the
 // life of this component, and the renderer looks headings up by identity.
