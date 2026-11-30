@@ -63,6 +63,14 @@ In short:
   the sanitizer, then `lib/prose.ts`. Notes are untrusted user content: never
   put note text into `v-html` any other way, and never loosen `lib/sanitize.ts`
   without a test for what it lets through.
+- **Charts and diagrams are the app's own drawing.** A ```chart block is
+  `lib/chart-spec.ts` + `lib/chart.ts`; a ```mermaid block is
+  `lib/mermaid-spec.ts` + `lib/mermaid.ts`, with dagre for a flowchart's
+  layout only — there is no mermaid library. Each builds SVG through the DOM,
+  every word from the note as text, its look from `PROSE` and the theme's
+  variables, and loads only for a note that has one (`useChart`,
+  `useMermaid`). The server reads the same blocks for crawlers
+  (`shared/charts.py`, `shared/diagrams.py`): change both sides together.
 - **Every word of the interface goes through `lib/i18n.ts`:** `t("key")`,
   `plural("key", n)` for a counted noun, `formatInstant` for a date. The
   catalogues are `locales/en.ts` (the shape), `uk.ts` and `cs.ts` (typed
