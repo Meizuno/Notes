@@ -20,7 +20,8 @@ export type MarkdownAction =
   | "numbered"
   | "task"
   | "codeblock"
-  | "chart";
+  | "chart"
+  | "diagram";
 
 export interface TextEdit {
   text: string;
@@ -57,6 +58,8 @@ export function applyMarkdown(text: string, start: number, end: number, action: 
       return codeBlock(text, lo, hi);
     case "chart":
       return chartBlock(text, lo, hi);
+    case "diagram":
+      return diagramBlock(text, lo, hi);
     case "heading":
       return toggleLines(text, lo, hi, /^#{1,6} /, () => "## ", /^()#{1,6} /);
     case "quote":
@@ -145,6 +148,30 @@ function chartBlock(text: string, lo: number, hi: number): TextEdit {
   const block = `${open}${title}\n${data}\n\`\`\`${after}`;
   const start = lo + open.length;
   return { text: text.slice(0, lo) + block + text.slice(hi), start, end: start + title.length };
+}
+
+// What a new diagram starts as: a small flowchart, its words in the
+// interface's language (lib/mermaid-spec.ts has the syntax).
+const diagramSample = () => t("editor.sample.diagram");
+// A selection that is already a whole diagram, its type on its first line.
+const DIAGRAM_TYPE = /^\s*(?:flowchart|graph|sequenceDiagram)\b/i;
+
+/**
+ * A ```mermaid block at the selection, its statements selected to be typed
+ * over. Selected text becomes the diagram: as it is when it starts with its
+ * type (pasted Mermaid), else as the statements of a left-to-right flowchart.
+ * A sample stands in when nothing is selected.
+ */
+function diagramBlock(text: string, lo: number, hi: number): TextEdit {
+  const selected = text.slice(lo, hi).replace(/\s+$/, "");
+  const body = selected || diagramSample();
+  const head = DIAGRAM_TYPE.test(body) ? "" : "flowchart LR\n";
+  const before = lo > 0 && text[lo - 1] !== "\n" ? "\n" : "";
+  const after = hi < text.length && text[hi] !== "\n" ? "\n" : "";
+  const open = `${before}\`\`\`mermaid\n${head}`;
+  const block = `${open}${body}\n\`\`\`${after}`;
+  const start = lo + open.length;
+  return { text: text.slice(0, lo) + block + text.slice(hi), start, end: start + body.length };
 }
 
 /** The whole lines the selection touches: [first line's start, last line's end). */

@@ -156,6 +156,7 @@ const en = {
       numbered: "Numbered list",
       task: "Checklist",
       chart: "Chart",
+      diagram: "Diagram",
     },
     // What a formatting button types when nothing is selected.
     sample: {
@@ -165,6 +166,9 @@ const en = {
       code: "code",
       chartTitle: "Chart title",
       chartData: "Month, Series A, Series B\nJan, 3, 5\nFeb, 4, 2\nMar, 6, 4",
+      // The statements of a new flowchart, under its "flowchart LR" line: the
+      // node texts and link labels are words, the rest is Mermaid's syntax.
+      diagram: "  A[Idea] --> B{Worth it?}\n  B -->|yes| C[Write it]\n  B -->|no| D[Let it go]",
     },
   },
   tokens: {
@@ -221,6 +225,52 @@ const en = {
     summary: "{type} of {series}",
     summaryBy: "{type} of {series} by {label}",
     data: "Data",
+  },
+  // What a diagram in a note says (lib/mermaid-spec.ts, lib/mermaid.ts). The
+  // words a block is written with — flowchart, graph, sequenceDiagram,
+  // subgraph, end, loop, Note… — are Mermaid's syntax, and stay as they are.
+  diagram: {
+    errors: {
+      heading: "This diagram can't be drawn",
+      empty: "There is nothing to draw. Start with \"flowchart TD\" or \"sequenceDiagram\" and add a line under it.",
+      unknownType: "Line {line}: \"{word}\" is not a diagram type. Start the block with flowchart, graph or sequenceDiagram.",
+      frontMatter: "Line {line}: the --- block at the top has no closing ---.",
+      badDirection: "Line {line}: \"{value}\" is not a direction. Use TD, TB, BT, LR or RL.",
+      unexpected: "Line {line}: unexpected \"{text}\".",
+      unexpectedBracket: "Line {line}: unexpected \"{text}\". Text with brackets in it goes in double quotes: A[\"f(x)\"].",
+      missingNode: "Line {line}: a node is missing after \"{text}\".",
+      unclosedText: "Line {line}: the text of node \"{id}\" is not closed. Add \"{close}\".",
+      unknownShape:
+        "Line {line}: node \"{id}\" has a shape that is not drawn here: {shape}. Use [ ], ( ), ([ ]), [[ ]], [( )], (( )), {{ }}, { }, > ], [/ /] and the like.",
+      unclosedQuote: "Line {line}: a quote is not closed.",
+      unclosedLabel: "Line {line}: the link's text is not closed. Add \"|\" after it.",
+      unclosedLink: "Line {line}: the link's text is not closed. End it with \"{close}\".",
+      endWithoutSubgraph: "Line {line}: \"end\" has no subgraph to close.",
+      unclosedSubgraph: "Line {line}: subgraph \"{name}\" is never closed. Add \"end\" after its last line.",
+      badStatement: "Line {line}: write it as \"{example}\".",
+      badMessage: "Line {line}: \"{text}\" is not a message, a note or a block. A message is written \"Alice->>Bob: Hello\".",
+      badNote: "Line {line}: a note is written \"Note left of A: text\", \"Note right of A: text\" or \"Note over A,B: text\".",
+      endWithoutBlock: "Line {line}: \"end\" has no block to close.",
+      unclosedBlock: "Line {line}: \"{block}\" is never closed. Add \"end\" after its last line.",
+      misplacedSection: "Line {line}: \"{word}\" belongs inside \"{block}\".",
+      notActive: "Line {line}: \"{name}\" is not active, so it cannot be deactivated.",
+      tooManyNodes: "This flowchart has {count} nodes; at most {max} are drawn.",
+      tooManyLinks: "This flowchart has {count} links; at most {max} are drawn.",
+      tooManyMessages: "This sequence diagram has more than {max} messages, the most that are drawn.",
+      drawFailed: "Something in this block kept it from being drawn.",
+    },
+    unsupported: {
+      heading: "This kind of diagram is not drawn yet",
+      text: "\"{type}\" diagrams are not supported yet. The ones drawn are {types}.",
+    },
+    summary: {
+      flowchart: "Flowchart: {nodes}, {links}",
+      sequence: "Sequence diagram between {participants}, {messages}",
+    },
+    nodes: { one: "{n} node", other: "{n} nodes" } as Plural,
+    links: { one: "{n} link", other: "{n} links" } as Plural,
+    messages: { one: "{n} message", other: "{n} messages" } as Plural,
+    textVersion: "Text version",
   },
   tags: {
     label: "Tags",

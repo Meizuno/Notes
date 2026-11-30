@@ -159,6 +159,7 @@ const TOOLS: Tool[][] = [
     { action: "code", icon: "i-lucide-code" },
     { action: "codeblock", icon: "i-lucide-square-code" },
     { action: "chart", icon: "i-lucide-chart-column" },
+    { action: "diagram", icon: "i-lucide-workflow" },
     { action: "quote", icon: "i-lucide-quote" },
   ],
   [

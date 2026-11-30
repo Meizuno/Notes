@@ -8,7 +8,9 @@ import { loadHighlight, type Highlight } from "../highlight";
 import {
   codeInfos,
   hasChart,
+  hasMermaid,
   isChartInfo,
+  isMermaidInfo,
   lexMarkdown,
   renderMarkdown,
   renderTokens,
@@ -17,6 +19,8 @@ import {
 } from "../markdown";
 import { buildSectionTree } from "../markdown-sections";
 import { getCollapsedIndices } from "../markdown-source";
+import { createDrawMermaid } from "../mermaid";
+import { DIAGRAM_ERRORS, fillText as diagramText } from "../mermaid-spec";
 import { handleProseClick, linkKind, PROSE, ROUTE_ATTR } from "../prose";
 import { sanitize } from "../sanitize";
 
@@ -558,5 +562,179 @@ describe("chart blocks", () => {
     expect(edited[0]!.key).toBe(drawn[0]!.key);
     expect(edited[1]!.key).not.toBe(drawn[1]!.key);
     expect(edited[1]!.html).toContain("Jan · Food: 500");
+  });
+});
+
+describe("mermaid blocks", () => {
+  const DIAGRAM = "```mermaid\nflowchart LR\n  A[Start] -->|go| B{Done?}\n```";
+  // Text measured by its length, so the picture is the same on any machine.
+  const drawMermaid = createDrawMermaid({ measure: (text, font) => text.length * font.size * 0.6 });
+
+  /** Every element and attribute of a fragment, in order — what the sanitizer could have taken away. */
+  const shape = (root: Element) =>
+    Array.from(root.querySelectorAll("*")).map(
+      (el) => `${el.tagName.toLowerCase()}[${Array.from(el.attributes, (a) => `${a.name}=${a.value}`).sort().join(" ")}]`,
+    );
+
+  it("are known by the first word of the info string, in any case", () => {
+    expect(isMermaidInfo("mermaid")).toBe(true);
+    expect(isMermaidInfo(" Mermaid  title=x")).toBe(true);
+    expect(isMermaidInfo("mermaids")).toBe(false);
+    expect(isMermaidInfo("")).toBe(false);
+    expect(isMermaidInfo(undefined)).toBe(false);
+  });
+
+  it("are found anywhere, and are not code for the highlighter", () => {
+    const tokens = lexMarkdown("```ts\na\n```\n\n> ```mermaid\n> graph TD\n> ```\n\n- ```MERMAID\n  x\n  ```");
+    expect(hasMermaid(tokens)).toBe(true);
+    expect(hasChart(tokens)).toBe(false);
+    expect(codeInfos(tokens)).toEqual(["ts"]);
+    expect(hasMermaid(lexMarkdown("```ts\nmermaid\n```\n\nmermaid"))).toBe(false);
+  });
+
+  it("show their source as plain code until the diagram renderer is there — never highlighted", async () => {
+    const highlight = await loadHighlight(["yaml"]);
+    for (const opts of [{}, { highlight }, { chart: drawChart }]) {
+      const host = dom(DIAGRAM, opts);
+      expect(host.querySelector("figure, svg[role=img]")).toBeNull();
+      expect(host.querySelector("pre")!.textContent).toBe("flowchart LR\n  A[Start] -->|go| B{Done?}");
+      expect(host.querySelector("code span[style]")).toBeNull();
+    }
+  });
+
+  it("are drawn once it is", () => {
+    const host = dom(DIAGRAM, { mermaid: drawMermaid });
+    const figure = host.querySelector("figure")!;
+    expect(figure.querySelector("svg[role=img]")!.getAttribute("aria-label")).toBe("Flowchart: 2 nodes, 1 link");
+    // The text version is dressed as any other list, and the diagram has no copy button.
+    expect(figure.querySelector("details ul")!.className).toContain(PROSE.ul);
+    expect(figure.querySelector("[data-kb-copy]")).toBeNull();
+  });
+
+  it("pass the sanitizer whole: nothing a diagram is made of is a thing it removes", () => {
+    const flowchart = [
+      "---",
+      "title: Everything",
+      "---",
+      "flowchart LR",
+      "  a[rect] --> b(round) --- c([stadium]) -.-> d[[subroutine]] -.- e[(cylinder)]",
+      "  e ==> f((circle)) === g(((double))) --o h>odd] --x i{rhombus}",
+      "  i <-->|both| j{{hexagon}} o--o k[/lean/] x--x l[\\back\\] -- text --> m[/trap\\] ~~~ n[\\inv/]",
+      "  subgraph s [Group]",
+      "    subgraph t [Inner]",
+      "      n --> n",
+      "    end",
+      "  end",
+      "  a --> s",
+      "  classDef warn fill:#fde68a,stroke:#d97706,color:#78350f,stroke-width:2px,stroke-dasharray:4 2",
+      "  class a warn",
+    ].join("\n");
+    const sequence = [
+      "sequenceDiagram",
+      "  title Everything",
+      "  autonumber",
+      "  actor U as User",
+      "  participant S as Server",
+      "  U->>+S: arrow",
+      "  S-->>-U: dotted",
+      "  U-xS: cross",
+      "  U-)S: open",
+      "  U<<->>S: both",
+      "  S->>S: self",
+      "  Note over U,S: note",
+      "  loop every minute",
+      "    alt yes",
+      "      U->S: a",
+      "    else no",
+      "      U-->S: b",
+      "    end",
+      "  end",
+      "  rect rgba(139, 92, 246, 0.15)",
+      "    U->>S: tinted",
+      "  end",
+    ].join("\n");
+    const tags = new Set<string>();
+    const attributes = new Set<string>();
+    for (const source of [flowchart, sequence]) {
+      const host = dom(`\`\`\`mermaid\n${source}\n\`\`\``, { mermaid: drawMermaid });
+      const drawn = document.createElement("div");
+      drawn.innerHTML = drawMermaid(source);
+      // Each picture numbers its markers apart; past that, the two are the same.
+      const svgShape = (root: Element) => shape(root.querySelector("svg")!).map((s) => s.replace(/kb-mmd-\d+/g, "kb-mmd-N"));
+      expect(svgShape(host)).toEqual(svgShape(drawn));
+      for (const el of Array.from(drawn.querySelectorAll("svg, svg *"))) {
+        tags.add(el.tagName.toLowerCase());
+        for (const a of Array.from(el.attributes)) attributes.add(a.name);
+      }
+    }
+    // What a diagram is made of — so a test fails here, not in a browser,
+    // should a later sanitizer rule take any of it away.
+    for (const tag of ["svg", "title", "defs", "marker", "g", "path", "polygon", "rect", "circle", "line", "text", "tspan"]) {
+      expect(tags, tag).toContain(tag);
+    }
+    for (const attr of [
+      "viewbox",
+      "role",
+      "aria-label",
+      "style",
+      "id",
+      "markerwidth",
+      "markerheight",
+      "markerunits",
+      "orient",
+      "refx",
+      "refy",
+      "marker-start",
+      "marker-end",
+      "transform",
+      "points",
+      "d",
+      "rx",
+      "fill",
+      "stroke",
+      "stroke-width",
+      "stroke-dasharray",
+      "stroke-linecap",
+      "stroke-linejoin",
+      "text-anchor",
+      "font-size",
+      "font-weight",
+      "dy",
+      "class",
+    ]) {
+      expect([...attributes].map((a) => a.toLowerCase()), attr).toContain(attr);
+    }
+  });
+
+  it("that are wrong say so over their source, with the source's copy button, and the note goes on", () => {
+    const host = dom("```mermaid\nflowchart TD\n  A[oops\n```\n\nAfter.", { mermaid: drawMermaid });
+    const box = host.querySelector(`.${PROSE.chartError.split(" ")[0]}`)!;
+    expect(box.textContent).toContain(diagramText(DIAGRAM_ERRORS.unclosedText, { line: 2, id: "A", close: "]" }));
+    expect(box.querySelector("pre")!.textContent).toBe("flowchart TD\n  A[oops");
+    expect(box.querySelector("[data-kb-copy]")).not.toBeNull();
+    expect(host.textContent).toContain("After.");
+  });
+
+  it("are drawn again in the preview once the renderer loads, and when their source changes", async () => {
+    const { lexMarkdownLines, renderBlocks } = await import("../markdown");
+    const cache = new Map<string, string>();
+    const src = `# Flow\n\n${DIAGRAM}`;
+    const one = lexMarkdownLines(src);
+    const plain = renderBlocks(one.tokens, one.lines, {}, cache);
+    const drawn = renderBlocks(one.tokens, one.lines, { mermaid: drawMermaid }, cache);
+    expect(plain[1]!.html).not.toContain('role="img"');
+    expect(drawn[1]!.html).toContain('role="img"');
+    expect(drawn[1]!.key).not.toBe(plain[1]!.key);
+    // Another renderer is another key, though the source is the same.
+    const other = renderBlocks(one.tokens, one.lines, { mermaid: createDrawMermaid() }, cache);
+    expect(other[1]!.html).toContain('role="img"');
+    // Every block is kept once per set of renderers it was drawn with.
+    expect(cache.size).toBe(6);
+
+    const two = lexMarkdownLines(src.replace("go", "went"));
+    const edited = renderBlocks(two.tokens, two.lines, { mermaid: drawMermaid }, cache);
+    expect(edited[0]!.key).toBe(drawn[0]!.key);
+    expect(edited[1]!.key).not.toBe(drawn[1]!.key);
+    expect(edited[1]!.html).toContain(">went<");
   });
 });

@@ -60,7 +60,7 @@ describe("a note's outline", () => {
     expect(outline("### Before\n# Around\n## Inside").map((e) => e.text)).toEqual(["Around", "Inside"]);
   });
 
-  it("takes nothing from a chart, a code block, a quote or a list", () => {
+  it("takes nothing from a chart, a diagram, a code block, a quote or a list", () => {
     const src = [
       "## Real",
       "",
@@ -68,6 +68,11 @@ describe("a note's outline", () => {
       "type: bar",
       "## Month, Sales",
       "Jan, 3",
+      "```",
+      "",
+      "```mermaid",
+      "flowchart TD",
+      "## A --> B",
       "```",
       "",
       "```md",

@@ -337,6 +337,20 @@ p {
   --kb-chart-4: var(--color-lime-600, oklch(64.8% 0.2 131.684));
 }
 
+/* ───── Diagrams (src/lib/mermaid.ts) ───────────────────────────────
+   A node, a participant, a note: the app's notice tint, bg-primary/8,
+   mixed into the card's own colour so that it is opaque — a lifeline or a
+   link passing behind one does not show through. An activation bar is the
+   same a step stronger; a node's border is the primary at moderate
+   strength. Declared on .dark as well, so each is worked out from that
+   mode's --ui-primary and --ui-bg. */
+:root,
+.dark {
+  --kb-diagram-tint: color-mix(in oklab, var(--ui-primary) 8%, var(--ui-bg));
+  --kb-diagram-tint-strong: color-mix(in oklab, var(--ui-primary) 18%, var(--ui-bg));
+  --kb-diagram-border: color-mix(in oklab, var(--ui-primary) 55%, var(--ui-bg));
+}
+
 /* The copy button on a code block shows a check for a moment after a
    copy (prose/pre.global.vue swapped the two icons with v-if). */
 .kb-copy .kb-copy-done { display: none; }

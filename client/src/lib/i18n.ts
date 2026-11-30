@@ -133,4 +133,10 @@ export function formatInstant(iso: string): string {
   }).format(new Date(iso));
 }
 
+/** Names as a sentence lists them — "Alice, Bob and Carol", "Alice, Bob і
+ *  Carol" — in the language the page is read in. */
+export function formatList(items: string[]): string {
+  return new Intl.ListFormat(INTL_TAG[state.locale], { style: "long", type: "conjunction" }).format(items);
+}
+
 export type { Plural };
