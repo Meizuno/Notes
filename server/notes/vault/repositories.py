@@ -627,3 +627,43 @@ class SqlNoteRepository:
             *params.values,
         )
         return deleted is not None
+
+    async def every_version(self, viewer: str, folder: str = "") -> list[Note]:
+        params = Params()
+        where = visible_to(viewer, params)
+        if folder:
+            where += f" AND {folder_match(folder, params)}"
+        rows = await self._connection.fetch(
+            f"SELECT {_NOTE_COLUMNS} FROM notes WHERE {where}"
+            " ORDER BY folder NULLS FIRST, slug",
+            *params.values,
+        )
+        notes = [_to_note(row) for row in rows]
+        if not notes:
+            return []
+        # The versions of exactly the notes the scope gave, so the rule stays
+        # the one statement above.
+        versions = await self._connection.fetch(
+            f"SELECT note_id::text AS note_id, language, {_TRANSLATION_COLUMNS}"
+            " FROM note_translations WHERE note_id = ANY($1::uuid[])"
+            " ORDER BY language",
+            [note.id for note in notes],
+        )
+        by_note: dict[str, list[asyncpg.Record]] = {}
+        for row in versions:
+            by_note.setdefault(row["note_id"], []).append(row)
+        found: list[Note] = []
+        for note in notes:
+            found.append(note)
+            found.extend(
+                replace(
+                    note,
+                    title=row["title"],
+                    description=row["description"],
+                    content=row["content"],
+                    updated_at=row["updated_at"],
+                    language=row["language"],
+                )
+                for row in by_note.get(note.id, [])
+            )
+        return found

@@ -443,6 +443,27 @@ class FakeNoteRepository:
                 return True
         return False
 
+    async def every_version(self, viewer: str, folder: str = "") -> list[Note]:
+        rows = [
+            row
+            for row in self.rows
+            if self._visible(row, viewer)
+            and (not folder or self._in_folder(row.note, folder))
+        ]
+        # Root notes first, as NULLS FIRST puts them.
+        rows.sort(
+            key=lambda row: (
+                row.note.folder is not None,
+                row.note.folder or "",
+                row.note.slug,
+            )
+        )
+        found: list[Note] = []
+        for row in rows:
+            found.append(row.version(None))
+            found.extend(row.version(lang) for lang in sorted(row.translations))
+        return found
+
 
 # ── auth ─────────────────────────────────────────────────────────────────────
 

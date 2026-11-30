@@ -7,6 +7,7 @@ from notes.vault.ports import NoteRepository
 from notes.vault.repositories import SqlNoteRepository
 from notes.vault.use_cases.create_note import CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteUseCase
+from notes.vault.use_cases.export_notes import ExportNotesUseCase
 from notes.vault.use_cases.find_published_note import FindPublishedNoteUseCase
 from notes.vault.use_cases.list_backlinks import ListBacklinksUseCase
 from notes.vault.use_cases.list_notes import ListNotesUseCase
@@ -126,3 +127,9 @@ async def get_read_related_use_case(
     notes: NoteRepository = Depends(get_note_repo),
 ) -> ReadRelatedUseCase:
     return ReadRelatedUseCase(notes)
+
+
+async def get_export_notes_use_case(
+    notes: NoteRepository = Depends(get_note_repo),
+) -> ExportNotesUseCase:
+    return ExportNotesUseCase(notes)
