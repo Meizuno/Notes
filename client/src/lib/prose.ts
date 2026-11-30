@@ -71,6 +71,45 @@ export const PROSE = {
   chartError: "my-4 rounded-(--radius-box) border border-error/30 bg-error/5 p-3 sm:p-4 text-sm not-italic *:last:mb-0",
   chartErrorHeading: "flex items-center gap-1.5 font-bold text-error",
   chartErrorText: "mt-1 text-default",
+  // lib/mermaid.ts: a ```mermaid block, drawn — in the chart's box, with the
+  // chart's title and its "Data" toggle (chart, chartTitle, chartScroll,
+  // chartData). The picture is drawn at its natural size and only ever
+  // scales down; how far down is set on the <svg> itself, from its width.
+  diagramSvg: "mx-auto block h-auto max-w-full select-none",
+  // A node, a participant, a note: main.css's --kb-diagram-tint, the app's
+  // notice tint (bg-primary/8) made opaque. Fill and border are separate
+  // classes, so that a note's own `fill:` or `stroke:` can stand in for
+  // one of them alone. An activation bar is a step stronger.
+  diagramNodeFill: "fill-(--kb-diagram-tint)",
+  diagramNodeBorder: "stroke-(--kb-diagram-border)",
+  diagramBarFill: "fill-(--kb-diagram-tint-strong)",
+  // A node's words; a message's, a note's or a condition's; a link's label
+  // and every small label, in the muted tone of a chart's axes.
+  diagramText: "fill-(--ui-text-highlighted)",
+  diagramBodyText: "fill-(--ui-text)",
+  diagramMutedText: "fill-(--ui-text-muted)",
+  // Links, messages and their heads in muted slate; a label sits on a patch
+  // of the card's own colour where it crosses a line.
+  diagramLine: "stroke-(--ui-text-muted)",
+  diagramHead: "fill-(--ui-text-muted)",
+  diagramHeadLine: "stroke-(--ui-text-muted)",
+  diagramLabelBg: "fill-(--ui-bg)",
+  // Subgraphs and a sequence's frames (loop, alt…): quiet, so the nodes and
+  // messages lead. Their titles and keywords are a table header's label
+  // (th: extra-bold, uppercase, tracking-wide, xs, muted), a keyword on a
+  // chip of the header's bg-elevated.
+  diagramGroupFill: "fill-(--ui-bg-elevated)/50",
+  diagramGroupBorder: "stroke-(--ui-border)",
+  diagramKeywordFill: "fill-(--ui-bg-elevated)",
+  diagramLifeline: "stroke-(--ui-border-accented)",
+  // A sequence's `rect`: the note's own colour, toned down on the dark card.
+  diagramTint: "dark:opacity-40",
+  // autonumber's badges: small primary circles, the number in inverted text.
+  diagramNumber: "fill-(--ui-primary)",
+  diagramNumberText: "fill-(--ui-text-inverted)",
+  // A type this app does not draw yet: a notice (ApiTokens' look), not an error.
+  diagramInfo: "my-4 rounded-(--radius-box) border border-primary/30 bg-primary/5 p-3 sm:p-4 text-sm not-italic *:last:mb-0",
+  diagramInfoHeading: "flex items-center gap-1.5 font-bold text-primary",
   // The series colours, in order: main.css's --kb-chart-1…6, the primary
   // violet first.
   chartSeries: [

@@ -10,9 +10,10 @@ in, because clients differ in what they pass to their model:
   ai-chat passes tools to its model but not instructions.
 
 Keep it in step with what the client renders: client/src/lib/chart-spec.ts
-(the chart block), lib/highlight.ts (the languages), lib/sanitize.ts (the
-HTML), lib/markdown-source.ts (folds), and vault/links.py (what counts as a
-link to a note).
+(the chart block), lib/mermaid-spec.ts (the diagram block, and
+shared/diagrams.py, which reads it for crawlers), lib/highlight.ts (the
+languages), lib/sanitize.ts (the HTML), lib/markdown-source.ts (folds), and
+vault/links.py (what counts as a link to a note).
 """
 
 from typing import Final
@@ -21,7 +22,8 @@ INSTRUCTIONS: Final = (
     "Notes is a Markdown vault: notes in folders, with tags, a status and "
     "versions in other languages. A note's content is CommonMark + GitHub "
     "Flavored Markdown, and the app draws more on top: ```chart blocks (line, "
-    "bar, area, pie, scatter charts from CSV), links between notes as "
+    "bar, area, pie, scatter charts from CSV), ```mermaid diagrams (flowchart "
+    "and sequenceDiagram, in Mermaid's syntax), links between notes as "
     "[text](/slug) that show as backlinks on the note linked to, headings "
     "that fold, task lists and tables. Call writing_guide before writing a "
     "note with anything beyond plain text: it has the syntax and the limits."
@@ -87,6 +89,52 @@ Feb, 90, 55
 - A chart can sit in a list item or a quote. Under every chart the reader can
   open its data as a table.
 - A block that breaks a rule is shown with an error instead: keep to these.
+
+## Diagrams
+A fenced block whose info string is `mermaid` is drawn as a diagram, in
+Mermaid's syntax. Two types are drawn: `flowchart` (or `graph`) and
+`sequenceDiagram`.
+
+```mermaid
+flowchart LR
+  A[Write] --> B{Good?}
+  B -->|yes| C([Publish])
+  B -. no .-> A
+```
+
+- Flowchart: the first line is `flowchart TD` (or `TB`, `BT`, `LR`, `RL`).
+  - Nodes: `id`, `id[box]`, `id(rounded)`, `id([stadium])`, `id[[subroutine]]`,
+    `id[(database)]`, `id((circle))`, `id(((double circle)))`, `id>flag]`,
+    `id{decision}`, `id{{hexagon}}`, `id[/lean/]`, `id[\\lean\\]`,
+    `id[/trapezoid\\]`, `id[\\trapezoid/]`. Text with brackets or quotes in it
+    goes in double quotes: `id["f(x)"]`; `<br>` breaks a line.
+  - Links: `-->`, `---` (no head), `-.->`, `-.-` (dotted), `==>`, `===`
+    (thick), `--o`, `--x`, `<-->`, `o--o`, `x--x`. Text on a link:
+    `A -->|text| B` or `A -- text --> B`. Chains: `A --> B --> C`; groups:
+    `A & B --> C`.
+  - `subgraph id [Title]` … `end` draws a box around the nodes named inside
+    it; subgraphs nest, and a link may point at one by its id.
+  - Colours: `classDef warn fill:#fde68a,stroke:#d97706,color:#78350f`, then
+    `class A,B warn` or `A:::warn`; `style A fill:#e0f2fe`. Only fill, stroke,
+    color, stroke-width and stroke-dasharray, as hex, rgb(), hsl() or a colour
+    name. Without them nodes take the app's colours, which suit both modes.
+- Sequence: the first line is `sequenceDiagram`.
+  - `participant A as Alice`, `actor B as Bob` — or just use names in messages.
+  - Messages: `A->>B: text` (arrow), `A-->>B: text` (dotted), `A->B` and
+    `A-->B` (no head), `A-xB` (cross), `A-)B` (async), `A<<->>B` (both ways).
+    `A->>+B: call` activates B and `B-->>-A: reply` deactivates it again (or
+    `activate B` / `deactivate B`).
+  - `Note left of A: …`, `Note right of A: …`, `Note over A,B: …`.
+  - Blocks, each closed by `end`: `loop …`, `alt …` / `else …`, `opt …`,
+    `par …` / `and …`, `critical …` / `option …`, `break …`, and
+    `rect rgb(…)` for a tinted background.
+  - `autonumber` numbers the messages; `title …` names the diagram.
+- A line starting `%%` is a comment. Statements end at a new line or a `;`.
+- Mermaid's other types (classDiagram, stateDiagram, pie, gantt, …) are shown
+  as "not supported yet", with their source: use a chart, a table or a list
+  for those instead. A block with a mistake is shown with an error that names
+  its line. Under every diagram the reader can open its links or messages as
+  a list, and search engines get that list.
 
 ## HTML
 Allowed: `<details><summary>…</summary>…</details>` (a section that opens on

@@ -75,3 +75,44 @@ def test_raw_html_may_bring_a_caption_and_nothing_with_it() -> None:
     assert "<caption>Hi</caption>" in html
     assert "onclick" not in html
     assert "script" not in html
+
+
+def test_a_flowchart_becomes_the_list_of_its_links() -> None:
+    html = render_markdown(
+        "Flow:\n\n```mermaid\n---\ntitle: Publishing\n---\nflowchart LR\n"
+        "  A[Write] -->|ready| B{Good?}\n  B --> C([Publish])\n  D((Alone))\n```"
+    )
+    assert html == (
+        "<p>Flow:</p>\n"
+        "<p><strong>Publishing</strong></p>"
+        "<ul><li>Write → Good?: ready</li><li>Good? → Publish</li>"
+        "<li>Alone</li></ul>\n"
+    )
+
+
+def test_a_sequence_becomes_the_list_of_its_messages_in_order() -> None:
+    html = render_markdown(
+        "> ```Mermaid\n> sequenceDiagram\n>   participant A as Alice\n"
+        ">   A->>B: Hello\n>   B-->>A: Hi\n> ```"
+    )
+    assert html == (
+        "<blockquote>\n<ol><li>Alice → B: Hello</li><li>B → Alice: Hi</li></ol>\n"
+        "</blockquote>\n"
+    )
+
+
+def test_the_note_words_in_a_diagram_are_text() -> None:
+    html = render_markdown(
+        f"```mermaid\n---\ntitle: {EVIL}\n---\nflowchart LR\n"
+        f'  A["{EVIL}"] -->|"{EVIL}"| B\n```'
+    )
+    escaped = "&lt;img src=x onerror=alert(1)&gt;"
+    assert "<img" not in html
+    assert f"<strong>{escaped}</strong>" in html
+    assert f"<li>{escaped} → B: {escaped}</li>" in html
+
+
+def test_a_diagram_the_client_would_not_draw_stays_code() -> None:
+    for source in ("flowchart TD\n  A[oops", "pie\n  a: 1"):
+        html = render_markdown(f"```mermaid\n{source}\n```")
+        assert html.startswith('<pre><code class="language-mermaid">'), source

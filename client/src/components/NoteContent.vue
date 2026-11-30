@@ -19,6 +19,7 @@ import { useRouter } from "vue-router";
 
 import { useChart } from "../composables/useChart";
 import { useHighlight } from "../composables/useHighlight";
+import { useMermaid } from "../composables/useMermaid";
 import { useStickyTables } from "../composables/useStickyTables";
 import { api } from "../lib/api";
 import { t } from "../lib/i18n";
@@ -51,10 +52,11 @@ const isEmpty = !tree.lead.length && !tree.sections.length;
 
 const { highlight } = useHighlight(() => blocks);
 const { chart } = useChart(() => blocks);
+const { mermaid } = useMermaid(() => blocks);
 
 // Task checkboxes are interactive here (the Nuxt app's enableCheckboxes).
 const render = (slice: Token[]) =>
-  renderTokens(slice, { highlight: highlight.value, chart: chart.value, interactiveTasks: true });
+  renderTokens(slice, { highlight: highlight.value, chart: chart.value, mermaid: mermaid.value, interactiveTasks: true });
 const leadHtml = computed(() => render(tree.lead));
 
 const collapsedIndices = computed(() => getCollapsedIndices(source.value));

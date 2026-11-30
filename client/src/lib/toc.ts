@@ -8,10 +8,10 @@ import { repeatsTitle, type SectionNode, type SectionTree } from "./markdown-sec
 //
 // The outline is read off the section tree the note view renders, not off the
 // source text, so it lists exactly the headings on the page, with the anchors
-// they were drawn with, in whichever language version is shown. A ```chart or
-// code block is a single block to that tree, whatever its lines look like, and
-// a heading inside a quote or a list is the quote's, not a section — neither
-// reaches the outline.
+// they were drawn with, in whichever language version is shown. A ```chart, a
+// ```mermaid diagram or a code block is a single block to that tree, whatever
+// its lines look like, and a heading inside a quote or a list is the quote's,
+// not a section — neither reaches the outline.
 
 export interface TocEntry {
   /** The heading's anchor (lib/markdown.ts's slug): what the address's #hash says. */

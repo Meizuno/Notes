@@ -46,6 +46,17 @@ describe("the editor's markdown actions", () => {
     );
   });
 
+  it("starts a diagram from a sample flowchart, its statements selected to be typed over", () => {
+    expect(run("||", "diagram")).toBe(
+      "```mermaid\nflowchart LR\n|  A[Idea] --> B{Worth it?}\n  B -->|yes| C[Write it]\n  B -->|no| D[Let it go]|\n```",
+    );
+  });
+
+  it("makes a diagram of selected statements, or of a whole selected diagram as it is", () => {
+    expect(run("See:\n|A --> B\n|After", "diagram")).toBe("See:\n```mermaid\nflowchart LR\n|A --> B|\n```\nAfter");
+    expect(run("|sequenceDiagram\nA->>B: hi|", "diagram")).toBe("```mermaid\n|sequenceDiagram\nA->>B: hi|\n```");
+  });
+
   it("toggles a heading on the line the cursor is on", () => {
     expect(run("one\ntw||o\nthree", "heading")).toBe("one\n|## two|\nthree");
     expect(run("|## two|", "heading")).toBe("|two|");

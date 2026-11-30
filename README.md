@@ -20,6 +20,9 @@ read, create, edit and delete notes.
   it that scrolls with the text.
 - **Charts** are drawn from a fenced `chart` block of CSV: line, bar, area,
   pie and scatter ([below](#charts)).
+- **Diagrams** are drawn from a fenced `mermaid` block: flowcharts and
+  sequence diagrams in Mermaid's syntax, read and drawn by the app itself, in
+  its own look ([below](#diagrams)).
 - **Linked from:** under a note, the notes that link to it (`[text](/slug)`,
   by id, by reference or as HTML; not from code), each with the line its link
   is in. ai-chat asks the same through MCP (`list_backlinks`).
@@ -35,7 +38,8 @@ read, create, edit and delete notes.
   (`set_translation`).
 - **ai-chat** reads and writes the vault through an MCP endpoint, with a
   personal API token. Its `writing_guide` tool tells the model how to write a
-  note the app draws in full: charts, links between notes, folds, tags.
+  note the app draws in full: charts, diagrams, links between notes, folds,
+  tags.
 
 The note-taking experience is inspired by **[Obsidian](https://obsidian.md)**.
 Where Obsidian is a local-first, single-user desktop app, this is a web,
@@ -75,6 +79,40 @@ Mar, 140, 30
 - **Every chart** has a "Data" toggle that shows its numbers as a table.
   Search engines get that table in a public note's pre-render.
 
+## Diagrams
+
+A fenced block whose info string is `mermaid` is drawn as a diagram instead
+of shown as code. The editor's toolbar has a **Diagram** button that starts
+one.
+
+````md
+```mermaid
+flowchart LR
+  A[Write] --> B{Good?}
+  B -->|yes| C([Publish])
+  B -. no .-> A
+```
+````
+
+- **Two types are drawn,** in Mermaid's syntax:
+  - `flowchart` (or `graph`), `TD`, `LR`, `BT` or `RL`: every node shape,
+    every kind of link with or without text, chains and `&` groups,
+    subgraphs (nested), and `classDef` / `class` / `:::` / `style` for
+    fill, stroke, text colour, stroke width and dashes;
+  - `sequenceDiagram`: participants and actors, every kind of message,
+    activations, notes, `loop` / `alt` / `opt` / `par` / `critical` /
+    `break` blocks, `rect` tints, `autonumber` and `title`.
+- **Mermaid's other types** (class, state, pie, gantt…) show a "not supported
+  yet" box above their source.
+- **A block that can't be drawn** says which line is wrong and why, above its
+  source.
+- **It is not the mermaid library.** The app reads the block and draws the
+  SVG itself; dagre only places a flowchart's nodes and routes its links. A
+  note's words are always text, and its colours are checked before they are
+  used. Without them, a diagram takes the app's colours, in light and dark.
+- **Every diagram** has a "Text version" toggle: its links or its messages
+  as a list. Search engines get that list in a public note's pre-render.
+
 ## Stack
 
 - **Server:** Python 3.12, FastAPI, asyncpg (raw SQL), pydantic, structlog.
@@ -84,8 +122,9 @@ Mar, 140, 30
   (through its Vite plugin), Tailwind v4, in the look of the author's other
   apps.
   - marked and DOMPurify render Markdown, and shiki highlights code.
-  - d3-force draws the graph, and d3-scale and d3-shape draw charts. Both
-    the charts and shiki load only with a note that needs them.
+  - d3-force draws the graph, d3-scale and d3-shape draw charts, and dagre
+    lays out flowcharts. The charts, the diagrams and shiki load only with a
+    note that needs them.
 - **Database:** PostgreSQL: full-text search for words, and `pg_trgm` for text
   inside words.
 - **Sign-in:** Google, limited to an allow-list of e-mails.
