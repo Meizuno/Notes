@@ -42,7 +42,7 @@ onMounted(keepCurrentInSight);
 
 const entryClass = (entry: TocEntry) => [
   // Roomier under a finger than under a mouse pointer.
-  "block rounded-xl px-2.5 py-1 text-sm leading-snug break-words outline-none transition-colors pointer-coarse:py-2",
+  "block rounded-(--radius-chip) px-2.5 py-1 text-sm leading-snug break-words outline-none transition-colors pointer-coarse:py-2",
   "focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset",
   entry.index === props.current
     ? "bg-primary/10 font-bold text-primary"

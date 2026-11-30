@@ -372,7 +372,7 @@ const tier = computed(() => {
               variant="subtle"
               :label="`#${tag}`"
               :title="t('tags.show', { tag })"
-              class="rounded-full font-bold"
+              class="rounded-(--radius-chip) font-bold"
               @click="showTag(tag)"
             />
           </div>
@@ -401,7 +401,7 @@ const tier = computed(() => {
           <!-- Not in the interface's language yet. -->
           <div
             v-if="untranslated"
-            class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-primary/8 px-3.5 py-2.5 text-sm text-toned"
+            class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-(--radius-box) bg-primary/8 px-3.5 py-2.5 text-sm text-toned"
           >
             <UIcon name="i-lucide-languages" class="size-4 shrink-0 text-primary" />
             <span class="min-w-0 flex-1">{{
@@ -449,7 +449,7 @@ const tier = computed(() => {
             <li v-for="note in related" :key="note.id">
               <RouterLink
                 :to="`/${note.slug}`"
-                class="flex items-baseline gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-elevated"
+                class="flex items-baseline gap-2 rounded-(--radius-chip) px-2 py-1.5 transition-colors hover:bg-elevated"
               >
                 <UIcon name="i-lucide-file-text" class="size-4 shrink-0 self-center text-dimmed" />
                 <span class="font-bold text-highlighted">{{ note.title }}</span>

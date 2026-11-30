@@ -82,7 +82,7 @@ function onKeydown(e: KeyboardEvent) {
           <li v-for="r in results" :key="r.id">
             <RouterLink
               :to="hrefOf(r.id)"
-              class="block rounded-xl px-2.5 py-2 outline-none transition-colors hover:bg-elevated focus-visible:bg-elevated"
+              class="block rounded-(--radius-chip) px-2.5 py-2 outline-none transition-colors hover:bg-elevated focus-visible:bg-elevated"
               active-class="bg-primary/10"
             >
               <p class="truncate text-sm font-bold text-highlighted">
@@ -124,7 +124,7 @@ function onKeydown(e: KeyboardEvent) {
               size="xs"
               color="neutral"
               variant="soft"
-              class="rounded-full"
+              class="rounded-(--radius-chip)"
               :title="t('tags.show', { tag: tg.tag })"
               @click="searchTag(tg.tag)"
             >

@@ -72,7 +72,7 @@ const userMenuItems = computed(() => [
         :aria-label="t('header.toggleNavigation')"
         @click="toggleSidebar"
       />
-      <RouterLink to="/" class="flex min-w-0 items-center gap-2 rounded-full transition-opacity hover:opacity-85">
+      <RouterLink to="/" class="flex min-w-0 items-center gap-2 rounded-(--radius-chip) transition-opacity hover:opacity-85">
         <BrandMark class="size-7" />
         <span class="truncate text-base font-black tracking-tight text-highlighted sm:text-lg">Notes</span>
       </RouterLink>
@@ -89,7 +89,7 @@ const userMenuItems = computed(() => [
         <UDropdownMenu :items="userMenuItems" :content="{ align: 'end' }" :ui="{ content: 'w-60' }">
           <button
             type="button"
-            class="flex items-center gap-2 rounded-full bg-default/80 p-1 shadow-[0_4px_12px_-8px_rgb(30_60_90/0.4)] transition-colors hover:bg-default sm:pr-3 dark:bg-elevated/70 dark:shadow-none dark:ring-1 dark:ring-white/6"
+            class="flex items-center gap-2 rounded-(--radius-control) bg-default/80 p-1 shadow-[0_4px_12px_-8px_rgb(30_60_90/0.4)] transition-colors hover:bg-default sm:pr-3 dark:bg-elevated/70 dark:shadow-none dark:ring-1 dark:ring-white/6"
             :aria-label="t('header.accountMenu')"
           >
             <UAvatar :src="user?.picture || undefined" :alt="user?.name ?? user?.email ?? undefined" size="sm" />

@@ -28,7 +28,7 @@ export const PROSE = {
   h3: "text-lg font-bold mt-5 mb-1.5 text-highlighted",
   h4: "text-base font-bold mt-4 mb-1 text-highlighted",
   hr: "my-8 border-t border-default",
-  img: "my-4 rounded-2xl max-w-full",
+  img: "my-4 rounded-(--radius-box) max-w-full",
   li: "my-1 ps-1 leading-relaxed",
   ol: "my-3 ps-5 list-decimal marker:text-primary marker:font-bold",
   p: "my-3 leading-relaxed",
@@ -36,15 +36,15 @@ export const PROSE = {
   ul: "my-3 ps-5 list-disc marker:text-primary",
   // prose/pre.global.vue
   preWrap: "relative my-4 max-w-full min-w-0",
-  copy: "kb-copy absolute right-2 top-2 z-10 inline-flex items-center justify-center rounded-full bg-default/80 p-1.5 text-muted shadow-sm hover:text-highlighted",
-  pre: "p-3 sm:p-4 text-sm leading-relaxed rounded-2xl border border-default bg-elevated/60 overflow-x-auto max-w-full min-w-0 whitespace-pre",
+  copy: "kb-copy absolute right-2 top-2 z-10 inline-flex items-center justify-center rounded-(--radius-chip) bg-default/80 p-1.5 text-muted shadow-sm hover:text-highlighted",
+  pre: "p-3 sm:p-4 text-sm leading-relaxed rounded-(--radius-box) border border-default bg-elevated/60 overflow-x-auto max-w-full min-w-0 whitespace-pre",
   // prose/table.global.vue, td, th — and Nuxt UI's thead / tr
   // prose-table-wrap: its scrolling, and the header row that stays in sight,
   // are main.css's and useStickyTables'.
-  tableWrap: "prose-table-wrap my-4 rounded-2xl border border-default max-w-full min-w-0",
+  tableWrap: "prose-table-wrap my-4 rounded-(--radius-box) border border-default max-w-full min-w-0",
   table: "prose-grid-table text-sm",
   thead: "bg-muted",
-  tr: "[&:first-child>th:first-child]:rounded-ss-2xl [&:first-child>th:last-child]:rounded-se-2xl [&:last-child>td:first-child]:rounded-es-2xl [&:last-child>td:last-child]:rounded-ee-2xl",
+  tr: "[&:first-child>th:first-child]:rounded-ss-(--radius-box) [&:first-child>th:last-child]:rounded-se-(--radius-box) [&:last-child>td:first-child]:rounded-es-(--radius-box) [&:last-child>td:last-child]:rounded-ee-(--radius-box)",
   th: "px-4 py-2.5 text-start text-xs font-extrabold uppercase tracking-wide text-muted bg-elevated border-b border-default whitespace-nowrap md:whitespace-normal",
   td: "px-4 py-2.5 align-top border-t border-default/60 tabular-nums whitespace-nowrap md:whitespace-normal",
   // lib/chart.ts: a ```chart block, drawn. The box is a code block's, without
@@ -52,7 +52,7 @@ export const PROSE = {
   // behind them.
   // not-italic: a chart inside a quote would take the quote's italics into
   // every axis label and legend.
-  chart: "my-4 rounded-2xl border border-default px-3 pt-3 pb-2 sm:px-4 sm:pt-4 max-w-full min-w-0 not-italic",
+  chart: "my-4 rounded-(--radius-box) border border-default px-3 pt-3 pb-2 sm:px-4 sm:pt-4 max-w-full min-w-0 not-italic",
   chartTitle: "mb-2 text-sm font-extrabold text-highlighted",
   // Axis text is drawn at 13 units of a 640-wide picture; below 440px it
   // would shrink past reading, so the picture scrolls instead, as a table does.
@@ -68,7 +68,7 @@ export const PROSE = {
   chartSwatch: "inline-block size-2.5 shrink-0 rounded-full bg-current",
   chartLegendValue: "tabular-nums text-dimmed",
   chartData: "mt-1 text-xs text-muted [&>summary]:w-fit [&>summary]:cursor-pointer [&>summary]:py-1 [&>summary:hover]:text-highlighted",
-  chartError: "my-4 rounded-2xl border border-error/30 bg-error/5 p-3 sm:p-4 text-sm not-italic *:last:mb-0",
+  chartError: "my-4 rounded-(--radius-box) border border-error/30 bg-error/5 p-3 sm:p-4 text-sm not-italic *:last:mb-0",
   chartErrorHeading: "flex items-center gap-1.5 font-bold text-error",
   chartErrorText: "mt-1 text-default",
   // The series colours, in order: main.css's --kb-chart-1…6, the primary

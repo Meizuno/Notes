@@ -28,14 +28,14 @@ export default defineConfig({
       // which is all the Nuxt app's color-mode ever did (it had no switch).
       colorMode: false,
       // The family look of the owner's other apps (Forma's vite.config.ts):
-      // slate neutrals, pill buttons, big soft cards, rounded fields, overlays
+      // slate neutrals, soft cards, overlays
       // above the sticky header. Notes' own hue is violet, its logo's, where
       // Forma is emerald and English is blue — the glow under a primary button
       // is that violet (rgb 139 92 246, violet-500).
       ui: {
         colors: { primary: "violet", neutral: "slate" },
         card: {
-          slots: { root: "rounded-[1.75rem] shadow-(--app-card-shadow) dark:shadow-none" },
+          slots: { root: "rounded-(--radius-card) shadow-(--app-card-shadow) dark:shadow-none" },
           variants: {
             variant: {
               outline: { root: "bg-default ring-0 divide-y divide-default/60 dark:ring-1 dark:ring-white/6" },
@@ -43,7 +43,7 @@ export default defineConfig({
           },
         },
         button: {
-          slots: { base: "rounded-full font-bold" },
+          slots: { base: "rounded-(--radius-control) font-bold" },
           compoundVariants: [
             {
               color: "primary",
@@ -58,22 +58,22 @@ export default defineConfig({
             },
           ],
         },
-        input: { slots: { base: "rounded-xl" } },
-        textarea: { slots: { base: "rounded-2xl" } },
-        badge: { slots: { base: "rounded-full" } },
+        input: { slots: { base: "rounded-(--radius-control)" } },
+        textarea: { slots: { base: "rounded-(--radius-control)" } },
+        badge: { slots: { base: "rounded-(--radius-chip)" } },
         kbd: { base: "rounded-md" },
         modal: {
           slots: { overlay: "z-50 backdrop-blur-[2px]", content: "z-50", title: "text-lg font-extrabold" },
           variants: {
-            fullscreen: { false: { content: "rounded-[1.75rem] shadow-2xl ring-0 dark:ring-1 dark:ring-white/8" } },
+            fullscreen: { false: { content: "rounded-(--radius-card) shadow-2xl ring-0 dark:ring-1 dark:ring-white/8" } },
           },
         },
         slideover: { slots: { overlay: "z-50 backdrop-blur-[2px]", content: "z-50" } },
-        popover: { slots: { content: "z-50 rounded-2xl shadow-xl ring-default/60" } },
-        dropdownMenu: { slots: { content: "z-50 rounded-2xl p-1 shadow-xl ring-default/60", item: "before:rounded-xl" } },
-        tooltip: { slots: { content: "z-50 rounded-lg" } },
-        toast: { slots: { root: "rounded-2xl" } },
-        tree: { slots: { link: "rounded-xl" } },
+        popover: { slots: { content: "z-50 rounded-(--radius-box) shadow-xl ring-default/60" } },
+        dropdownMenu: { slots: { content: "z-50 rounded-(--radius-box) p-1 shadow-xl ring-default/60", item: "before:rounded-(--radius-chip)" } },
+        tooltip: { slots: { content: "z-50 rounded-(--radius-chip)" } },
+        toast: { slots: { root: "rounded-(--radius-box)" } },
+        tree: { slots: { link: "rounded-(--radius-chip)" } },
       },
       // Bundle every icon the source names (`i-lucide-*`, `i-simple-icons-*`)
       // plus Nuxt UI's own, so nothing is fetched from the Iconify API at

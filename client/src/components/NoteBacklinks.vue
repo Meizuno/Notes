@@ -23,12 +23,12 @@ defineProps<{ items: Backlink[] }>();
       <li
         v-for="item in items"
         :key="item.id"
-        class="relative rounded-xl px-2 py-2 transition-colors hover:bg-elevated has-[:focus-visible]:bg-elevated sm:px-3"
+        class="relative rounded-(--radius-chip) px-2 py-2 transition-colors hover:bg-elevated has-[:focus-visible]:bg-elevated sm:px-3"
       >
         <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
           <RouterLink
             :to="`/${item.slug}`"
-            class="font-bold text-highlighted outline-none after:absolute after:inset-0 after:rounded-xl"
+            class="font-bold text-highlighted outline-none after:absolute after:inset-0 after:rounded-(--radius-chip)"
           >
             {{ item.title }}
           </RouterLink>
