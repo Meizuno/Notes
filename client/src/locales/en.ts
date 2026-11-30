@@ -146,6 +146,7 @@ const en = {
       bullet: "Bulleted list",
       numbered: "Numbered list",
       task: "Checklist",
+      chart: "Chart",
     },
     // What a formatting button types when nothing is selected.
     sample: {
@@ -153,6 +154,8 @@ const en = {
       italic: "italic text",
       strike: "struck text",
       code: "code",
+      chartTitle: "Chart title",
+      chartData: "Month, Series A, Series B\nJan, 3, 5\nFeb, 4, 2\nMar, 6, 4",
     },
   },
   tokens: {
@@ -175,6 +178,40 @@ const en = {
     unreachable: "The server could not be reached.",
     revokeTitle: "Revoke “{name}”?",
     revokeDescription: "Anything still using this token loses access at once. This cannot be undone.",
+  },
+  // What a chart in a note says (lib/chart-spec.ts, lib/chart.ts). The
+  // settings and types a block is written with — type, title, stacked, unit;
+  // line, bar… — are its syntax, and stay as they are.
+  chart: {
+    errors: {
+      heading: "This chart can't be drawn",
+      noType: "Say which chart to draw with a \"type:\" line: line, bar, area, pie or scatter.",
+      unknownType: "Unknown chart type \"{type}\". Use line, bar, area, pie or scatter.",
+      unknownSetting: "Line {line}: unknown setting \"{key}\". The settings are type, title, stacked and unit.",
+      badStacked: "Line {line}: \"stacked\" is true or false, not \"{value}\".",
+      noData: "There is no data. Add a header row naming the columns, then a row of values per line.",
+      noRows: "The header row has no rows of values under it.",
+      noSeries: "Line {line}: the header row needs a label column and at least one column of values.",
+      unnamedColumn: "Line {line}: column {column} of the header row has no name.",
+      badQuote: "Line {line}: a quoted cell is not closed, or has text after its closing quote.",
+      rowLength: "Line {line} has {found} cells, but the header row has {expected}.",
+      notNumber: "Line {line}: \"{value}\" is not a number.",
+      tooManySeries: "A chart draws at most {max} series; this one has {count}.",
+      tooManySlices: "A pie draws at most {max} slices; this one has {count}. A bar chart fits more.",
+      negativeSlice: "Line {line}: a pie cannot draw a negative value (\"{value}\").",
+      emptyPie: "A pie needs at least one value above zero.",
+      drawFailed: "Something in this block kept it from being drawn.",
+    },
+    types: {
+      line: "Line chart",
+      bar: "Bar chart",
+      area: "Area chart",
+      pie: "Pie chart",
+      scatter: "Scatter chart",
+    },
+    summary: "{type} of {series}",
+    summaryBy: "{type} of {series} by {label}",
+    data: "Data",
   },
   confirm: {
     cancel: "Cancel",

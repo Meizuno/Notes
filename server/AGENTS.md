@@ -62,6 +62,7 @@ Files outside the list above, each one idea too long for `models.py`:
 | `mcp/tools.py`, `mcp/server.py` | the five tools, and the SDK server that publishes them |
 | `shared/text.py` | where JavaScript's string semantics are part of the contract |
 | `shared/api/seo.py`, `shared/api/spa.py` | the head and pre-render for crawlers; the page rules |
+| `shared/charts.py` | a `chart` fence, read by the client's rules, for the pre-render's table |
 
 ---
 

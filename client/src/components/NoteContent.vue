@@ -12,6 +12,7 @@ import type { Token } from "marked";
 import { computed, provide, ref } from "vue";
 import { useRouter } from "vue-router";
 
+import { useChart } from "../composables/useChart";
 import { useHighlight } from "../composables/useHighlight";
 import { api } from "../lib/api";
 import { t } from "../lib/i18n";
@@ -37,9 +38,11 @@ const tree = buildSectionTree<Token>(blocks);
 const isEmpty = !tree.lead.length && !tree.sections.length;
 
 const { highlight } = useHighlight(() => blocks);
+const { chart } = useChart(() => blocks);
 
 // Task checkboxes are interactive here (the Nuxt app's enableCheckboxes).
-const render = (slice: Token[]) => renderTokens(slice, { highlight: highlight.value, interactiveTasks: true });
+const render = (slice: Token[]) =>
+  renderTokens(slice, { highlight: highlight.value, chart: chart.value, interactiveTasks: true });
 const leadHtml = computed(() => render(tree.lead));
 
 const collapsedIndices = computed(() => getCollapsedIndices(source.value));

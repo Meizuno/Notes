@@ -13,14 +13,18 @@ head, [id].vue's note head. index.html marks the replaceable parts:
     <div id="app"><!--notes:app--></div>     the mount point
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from html import escape
 from typing import Final
 
 import nh3
 from markdown_it import MarkdownIt
+from markdown_it.renderer import RendererHTML
+from markdown_it.token import Token
+from markdown_it.utils import EnvType, OptionsDict
 from starlette.requests import Request
 
+from notes.shared.charts import Chart, is_chart_info, parse_chart
 from notes.shared.text import iso
 from notes.vault.models import Note, NoteSummary, Visibility
 
@@ -144,25 +148,65 @@ def version_url(note: Note, canonical: str, language: str) -> str:
 
 # ── The pre-rendered content ─────────────────────────────────────────────────
 
-# CommonMark plus the two GFM extensions markdown-it carries (tables and
-# strikethrough). Raw HTML is let through to the sanitizer, which is the one
-# place that decides what survives — as on the client.
-_MARKDOWN: Final = MarkdownIt("commonmark", {"html": True}).enable(
-    ["table", "strikethrough"]
-)
+
+def chart_table(chart: Chart) -> str:
+    """A chart as a crawler can read it: its numbers as a table, the title as
+    the caption — the table the client shows under the picture. Every word is
+    the note's, so every word is escaped."""
+    unit = f" ({chart.unit})" if chart.unit else ""
+    caption = f"<caption>{escape(chart.title)}</caption>" if chart.title else ""
+    head = "".join(f"<th>{escape(name + unit)}</th>" for name in chart.columns)
+    body = "".join(
+        "<tr>" + "".join(f"<td>{escape(cell)}</td>" for cell in row) + "</tr>"
+        for row in chart.rows
+    )
+    return (
+        f"<table>{caption}<thead><tr><th>{escape(chart.label)}</th>{head}</tr>"
+        f"</thead><tbody>{body}</tbody></table>\n"
+    )
+
+
+def _fence(
+    self: RendererHTML,
+    tokens: Sequence[Token],
+    idx: int,
+    options: OptionsDict,
+    env: EnvType,
+) -> str:
+    """A fenced block: a chart's table, or — for any other block, and for a
+    chart block that is not a chart — markdown-it's own code block."""
+    token = tokens[idx]
+    if is_chart_info(token.info):
+        chart = parse_chart(token.content)
+        if chart is not None:
+            return chart_table(chart)
+    return self.fence(tokens, idx, options, env)
+
+
+def _markdown() -> MarkdownIt:
+    # CommonMark plus the two GFM extensions markdown-it carries (tables and
+    # strikethrough). Raw HTML is let through to the sanitizer, which is the
+    # one place that decides what survives — as on the client.
+    md = MarkdownIt("commonmark", {"html": True}).enable(["table", "strikethrough"])
+    md.add_render_rule("fence", _fence)
+    return md
+
+
+_MARKDOWN: Final = _markdown()
 
 # What a note's HTML may contain, the same rules the client's DOMPurify
 # applies: no script, style, iframe, object, embed, form or inputs, base,
 # meta or link; no on* attributes (none are allowed at all); only http(s),
 # mailto and relative URLs. A pasted image is a data: URL and so is dropped
-# here — this copy is for crawlers, which do not need it.
+# here — this copy is for crawlers, which do not need it. A table may have a
+# caption: a chart's title is one.
 _TAGS: Final = frozenset(
     {
-        "a", "abbr", "b", "blockquote", "br", "code", "dd", "del", "details",
-        "div", "dl", "dt", "em", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i",
-        "img", "kbd", "li", "mark", "ol", "p", "pre", "q", "s", "small", "span",
-        "strong", "sub", "summary", "sup", "table", "tbody", "td", "tfoot", "th",
-        "thead", "tr", "u", "ul",
+        "a", "abbr", "b", "blockquote", "br", "caption", "code", "dd", "del",
+        "details", "div", "dl", "dt", "em", "h1", "h2", "h3", "h4", "h5", "h6",
+        "hr", "i", "img", "kbd", "li", "mark", "ol", "p", "pre", "q", "s",
+        "small", "span", "strong", "sub", "summary", "sup", "table", "tbody",
+        "td", "tfoot", "th", "thead", "tr", "u", "ul",
     }
 )  # fmt: skip
 _ATTRIBUTES: Final = {

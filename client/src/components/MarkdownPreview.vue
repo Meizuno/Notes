@@ -9,6 +9,7 @@
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 
+import { useChart } from "../composables/useChart";
 import { useHighlight } from "../composables/useHighlight";
 import { lexMarkdownLines, renderBlocks, type BlockCache } from "../lib/markdown";
 import { handleProseClick } from "../lib/prose";
@@ -20,7 +21,10 @@ const cache: BlockCache = new Map();
 const lexed = computed(() => lexMarkdownLines(props.value));
 const blocks = computed(() => lexed.value.tokens);
 const { highlight } = useHighlight(blocks);
-const rendered = computed(() => renderBlocks(blocks.value, lexed.value.lines, { highlight: highlight.value }, cache));
+const { chart } = useChart(blocks);
+const rendered = computed(() =>
+  renderBlocks(blocks.value, lexed.value.lines, { highlight: highlight.value, chart: chart.value }, cache),
+);
 
 function onClick(e: MouseEvent) {
   handleProseClick(e, (path) => void router.push(path));
