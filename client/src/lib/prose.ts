@@ -18,10 +18,10 @@ import { TASK_ATTR } from "./sanitize";
 
 export const PROSE = {
   linkInternal:
-    "font-semibold text-primary underline decoration-primary/35 underline-offset-[3px] hover:decoration-primary",
+    "font-medium text-(--kb-link) underline decoration-primary/35 underline-offset-[3px] hover:decoration-primary",
   linkExternal:
-    "font-semibold text-primary underline decoration-dotted decoration-primary/45 underline-offset-[3px] hover:decoration-solid hover:decoration-primary",
-  blockquote: "my-4 border-s-2 border-primary/60 ps-4 italic text-toned",
+    "font-medium text-(--kb-link) underline decoration-dotted decoration-primary/45 underline-offset-[3px] hover:decoration-solid hover:decoration-primary",
+  blockquote: "my-4 border-s-2 border-accented ps-4 italic text-toned",
   code: "rounded-md bg-elevated px-1.5 py-0.5 font-mono text-[0.88em] text-highlighted",
   h1: "text-[1.6rem] leading-tight font-black tracking-tight mt-8 mb-2 text-highlighted",
   h2: "text-xl leading-snug font-extrabold tracking-tight mt-7 mb-2 text-highlighted",
@@ -30,10 +30,12 @@ export const PROSE = {
   hr: "my-8 border-t border-default",
   img: "my-4 rounded-(--radius-box) max-w-full",
   li: "my-1 ps-1 leading-relaxed",
-  ol: "my-3 ps-5 list-decimal marker:text-primary marker:font-bold",
+  // <mark>: a soft amber wash, not the browser's #ff0 (main.css's --kb-mark).
+  mark: "rounded-[3px] bg-(--kb-mark) px-[0.2em] text-inherit",
+  ol: "my-3 ps-5 list-decimal marker:text-dimmed marker:font-bold",
   p: "my-3 leading-relaxed",
   strong: "font-bold text-highlighted",
-  ul: "my-3 ps-5 list-disc marker:text-primary",
+  ul: "my-3 ps-5 list-disc marker:text-dimmed",
   // prose/pre.global.vue
   preWrap: "relative my-4 max-w-full min-w-0",
   copy: "kb-copy absolute right-2 top-2 z-10 inline-flex items-center justify-center rounded-(--radius-chip) bg-default/80 p-1.5 text-muted shadow-sm hover:text-highlighted",
@@ -131,6 +133,7 @@ const BY_TAG: Record<string, string> = {
   HR: PROSE.hr,
   IMG: PROSE.img,
   LI: PROSE.li,
+  MARK: PROSE.mark,
   OL: PROSE.ol,
   P: PROSE.p,
   STRONG: PROSE.strong,

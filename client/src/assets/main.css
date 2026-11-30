@@ -17,16 +17,30 @@
   --radius-chip: 0.375rem; /* tags, badges, list rows, menu items */
 }
 
-/* ───── The family look ────────────────────────────────────────────
-   Forma's shell, in Notes' own hue: a soft gradient wash behind
-   everything, white cards with a long faint shadow on it, slate text.
-   The wash leans violet → blue → rose where Forma's leans emerald →
-   blue → sand. Dark mode follows the OS (index.html sets `.dark`). */
+/* ───── The family look, on paper ───────────────────────────────────
+   Forma's shell — a soft wash behind everything, cards with a long faint
+   shadow on it — made calm to read on: warm paper instead of white, stone
+   text a step below black (the neutrals are stone, vite.config.ts), and
+   the violet muted, so the accent marks things without shouting. Each
+   colour below overrides Nuxt UI's token of the same name. Dark mode
+   follows the OS (index.html sets `.dark`): warm graphite, text a step
+   below white. */
 :root {
-  --app-backdrop: linear-gradient(165deg, #efe9fd 0%, #edf2fb 50%, #fbeef4 100%);
+  --app-backdrop: linear-gradient(165deg, #f1eee8 0%, #efede8 50%, #f2ede8 100%);
   /* What shows past an overscroll, the wash's last colour. */
-  --app-surface: #f8eef3;
-  --app-card-shadow: 0 1px 2px rgb(30 60 90 / 0.04), 0 22px 40px -28px rgb(30 60 90 / 0.4);
+  --app-surface: #efece6;
+  --app-card-shadow: 0 1px 2px rgb(60 50 40 / 0.05), 0 22px 40px -28px rgb(60 50 40 / 0.35);
+  --ui-bg: #fdfcf9;
+  --ui-bg-muted: #f7f5f1;
+  --ui-bg-elevated: #f3f1ec;
+  --ui-border: #e8e4dd;
+  --ui-border-accented: #dad5cc;
+  /* violet-600's hue at less chroma: quiet on paper, white text on it reads. */
+  --ui-primary: oklch(55% 0.15 293);
+  /* A link: the violet leaning towards the text, medium weight (prose.ts). */
+  --kb-link: color-mix(in oklab, var(--ui-primary) 78%, var(--ui-text));
+  /* <mark>: a highlighter's amber wash rather than #ff0. */
+  --kb-mark: #fdecc8;
   /* The sticky header, which sticky asides and full-height panes measure from. */
   --app-header: calc(3.5rem + 1px);
   /* The whole rem scale grows a little with the viewport, from 15px on a
@@ -37,9 +51,21 @@
   font-size: clamp(15px, 14.25px + 0.2vw, 16px);
 }
 .dark {
-  --app-backdrop: linear-gradient(165deg, #130f22 0%, #0b1220 50%, #1a0f18 100%);
-  --app-surface: #120d16;
+  --app-backdrop: linear-gradient(165deg, #1a1816 0%, #171615 50%, #1a1717 100%);
+  --app-surface: #161514;
   --app-card-shadow: none;
+  --ui-bg: #1f1d1b;
+  --ui-bg-muted: #262422;
+  --ui-bg-elevated: #2a2826;
+  --ui-border: #33302d;
+  --ui-border-accented: #45413d;
+  --ui-text-dimmed: #78716c;
+  --ui-text-muted: #a39d96;
+  --ui-text-toned: #c2bcb5;
+  --ui-text: #d6d1cb;
+  --ui-text-highlighted: #f2eee9;
+  --ui-primary: oklch(77% 0.1 293);
+  --kb-mark: rgb(234 179 8 / 0.22);
 }
 
 html {
@@ -314,27 +340,28 @@ p {
 }
 
 /* ───── Charts (src/lib/chart.ts) ───────────────────────────────────
-   The series colours, in the order a chart hands them out: the primary
-   violet first, then hues of the theme's own palette, ordered so that
-   neighbours stay far apart in OKLab — under simulated protanopia and
-   deuteranopia too — in both modes, and so that the first three are all
-   mutually distinct (a scatter puts any two side by side). Dark mode
-   takes its own steps: amber and lime one darker, which would otherwise
-   outshine the rest on the dark card. Nuxt UI's --ui-chart-* would not
-   do: its third colour is violet, the primary's own. The status
-   colours (green, yellow, red, blue) are not used — a series is never
-   "the error". The fallbacks are Tailwind's values, as in Nuxt UI's. */
+   The series colours, in the order a chart hands them out: violet first,
+   then amber, sky, green, magenta and red — hues far apart, so neighbours
+   and any two in a scatter stay distinct, but at moderate chroma, so a
+   chart sits on the paper as quietly as the text around it. Dark mode
+   lifts each a step, for the graphite card. Nuxt UI's --ui-chart-* would
+   not do: its third colour is violet, the primary's own. The status
+   colours are not used — a series is never "the error". */
 :root {
-  --kb-chart-1: var(--ui-color-primary-500, var(--color-violet-500, oklch(60.6% 0.25 292.717)));
-  --kb-chart-2: var(--color-amber-500, oklch(76.9% 0.188 70.08));
-  --kb-chart-3: var(--color-sky-500, oklch(68.5% 0.169 237.323));
-  --kb-chart-4: var(--color-lime-500, oklch(76.8% 0.233 130.85));
-  --kb-chart-5: var(--color-fuchsia-500, oklch(66.7% 0.295 322.15));
-  --kb-chart-6: var(--color-rose-600, oklch(58.6% 0.253 17.585));
+  --kb-chart-1: oklch(60% 0.13 293);
+  --kb-chart-2: oklch(74% 0.1 70);
+  --kb-chart-3: oklch(66% 0.09 237);
+  --kb-chart-4: oklch(70% 0.1 140);
+  --kb-chart-5: oklch(63% 0.11 330);
+  --kb-chart-6: oklch(60% 0.11 22);
 }
 .dark {
-  --kb-chart-2: var(--color-amber-600, oklch(66.6% 0.179 58.318));
-  --kb-chart-4: var(--color-lime-600, oklch(64.8% 0.2 131.684));
+  --kb-chart-1: oklch(72% 0.11 293);
+  --kb-chart-2: oklch(78% 0.09 75);
+  --kb-chart-3: oklch(74% 0.08 237);
+  --kb-chart-4: oklch(76% 0.09 140);
+  --kb-chart-5: oklch(72% 0.1 330);
+  --kb-chart-6: oklch(70% 0.1 22);
 }
 
 /* ───── Diagrams (src/lib/mermaid.ts) ───────────────────────────────

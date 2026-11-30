@@ -224,7 +224,7 @@ class NotesRenderer extends Renderer {
     if (this.highlight) {
       // Shiki's classes travel on the <pre>; decorate() moves them to the
       // wrapper, where MDC's ProsePre put them.
-      return `<pre class="shiki shiki-themes github-light github-dark"><code>${this.highlight(text, lang)}</code></pre>\n`;
+      return `<pre class="shiki shiki-themes rose-pine-dawn rose-pine-moon"><code>${this.highlight(text, lang)}</code></pre>\n`;
     }
     // Not loaded yet (or failed): the same box, uncoloured.
     return `<pre><code>${escapeHtml(text.replace(/\n$/, ""))}</code></pre>\n`;

@@ -67,7 +67,9 @@ export function grammarOf(info: string | null | undefined): string | null {
 /** Highlight one block: the inner HTML of its <code> (one span.line per line). */
 export type Highlight = (code: string, info: string | null | undefined) => string;
 
-const THEMES = { light: "github-light", dark: "github-dark" } as const;
+// Rosé Pine: low-contrast, muted tokens that sit on the paper instead of
+// shouting over the prose around them.
+const THEMES = { light: "rose-pine-dawn", dark: "rose-pine-moon" } as const;
 
 let core: Promise<HighlighterCore> | null = null;
 
@@ -76,8 +78,8 @@ function highlighter(): Promise<HighlighterCore> {
     const [{ createHighlighterCore }, { createJavaScriptRegexEngine }, light, dark] = await Promise.all([
       import("shiki/core"),
       import("shiki/engine/javascript"),
-      import("shiki/themes/github-light.mjs"),
-      import("shiki/themes/github-dark.mjs"),
+      import("shiki/themes/rose-pine-dawn.mjs"),
+      import("shiki/themes/rose-pine-moon.mjs"),
     ]);
     return createHighlighterCore({
       themes: [light.default, dark.default],

@@ -139,6 +139,14 @@ function showTag(tag: string) {
   searchTag(tag);
 }
 
+// The colour a chip's icon takes; the chip itself is grey.
+const ICON_TINT = {
+  primary: "text-primary",
+  success: "text-success",
+  warning: "text-warning",
+  neutral: "text-dimmed",
+} as const;
+
 const STATUS_LOOK: Record<NoteStatus, { icon: string; color: "warning" | "success" | "neutral" }> = {
   draft: { icon: "i-lucide-pencil-line", color: "warning" },
   ready: { icon: "i-lucide-circle-check", color: "success" },
@@ -327,21 +335,25 @@ const tier = computed(() => {
           </div>
 
           <div class="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-muted">
+            <!-- Grey chips, their colour in the icon alone: they say what
+                 the note is without competing with it for the eye. -->
             <UBadge
               v-if="tier"
               :icon="tier.icon"
               :label="tier.label"
-              :color="tier.color"
+              color="neutral"
               variant="soft"
-              class="font-bold"
+              class="font-bold text-toned"
+              :ui="{ leadingIcon: ICON_TINT[tier.color] }"
             />
             <UBadge
               v-if="noteMeta.status"
               :icon="STATUS_LOOK[noteMeta.status].icon"
               :label="t(`status.${noteMeta.status}`)"
-              :color="STATUS_LOOK[noteMeta.status].color"
+              color="neutral"
               variant="soft"
-              class="font-bold"
+              class="font-bold text-toned"
+              :ui="{ leadingIcon: ICON_TINT[STATUS_LOOK[noteMeta.status].color] }"
             />
             <UBadge
               v-if="noteMeta.is_shared && noteMeta.visibility !== 'PUBLIC'"
@@ -368,8 +380,8 @@ const tier = computed(() => {
               :key="tag"
               role="listitem"
               size="xs"
-              color="primary"
-              variant="subtle"
+              color="neutral"
+              variant="soft"
               :label="`#${tag}`"
               :title="t('tags.show', { tag })"
               class="rounded-(--radius-chip) font-bold"

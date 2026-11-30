@@ -243,8 +243,8 @@ describe("code blocks", () => {
     const host = dom("```ts\nconst answer: number = 42;\n```", { highlight });
     const wrap = host.querySelector("div")!;
     expect(wrap.classList.contains("shiki")).toBe(true);
-    expect(wrap.classList.contains("github-light")).toBe(true);
-    expect(wrap.classList.contains("github-dark")).toBe(true);
+    expect(wrap.classList.contains("rose-pine-dawn")).toBe(true);
+    expect(wrap.classList.contains("rose-pine-moon")).toBe(true);
     const spans = Array.from(host.querySelectorAll("code span[style]"));
     expect(spans.length).toBeGreaterThan(1);
     const style = spans[0]!.getAttribute("style") ?? "";

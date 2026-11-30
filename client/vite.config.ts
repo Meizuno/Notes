@@ -27,13 +27,13 @@ export default defineConfig({
       // the OS light/dark preference by toggling the `dark` class on <html>,
       // which is all the Nuxt app's color-mode ever did (it had no switch).
       colorMode: false,
-      // The family look of the owner's other apps (Forma's vite.config.ts):
-      // slate neutrals, soft cards, overlays
-      // above the sticky header. Notes' own hue is violet, its logo's, where
-      // Forma is emerald and English is blue — the glow under a primary button
-      // is that violet (rgb 139 92 246, violet-500).
+      // The family look of the owner's other apps (Forma's vite.config.ts) —
+      // soft cards, overlays above the sticky header — in Notes' own hue,
+      // violet, its logo's, where Forma is emerald and English is blue. The
+      // neutrals are stone, not Forma's slate: warm greys, the paper a note
+      // is read on (main.css sets the paper itself and quiets the violet).
       ui: {
-        colors: { primary: "violet", neutral: "slate" },
+        colors: { primary: "violet", neutral: "stone" },
         card: {
           slots: { root: "rounded-(--radius-card) shadow-(--app-card-shadow) dark:shadow-none" },
           variants: {
@@ -46,9 +46,13 @@ export default defineConfig({
           slots: { base: "rounded-(--radius-control) font-bold" },
           compoundVariants: [
             {
+              // A primary button is a tint of the violet with its text in it,
+              // not a solid block: the one accent in a header or a form, kept
+              // quiet next to the text being read.
               color: "primary",
               variant: "solid",
-              class: "shadow-[0_8px_18px_-10px_rgb(139_92_246/0.9)] dark:shadow-none",
+              class:
+                "bg-primary/14 text-primary hover:bg-primary/20 active:bg-primary/20 focus-visible:bg-primary/20 disabled:bg-primary/14 aria-disabled:bg-primary/14",
             },
             {
               color: "neutral",
