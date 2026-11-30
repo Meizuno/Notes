@@ -98,15 +98,14 @@ describe("a note's outline", () => {
     expect(Array.from(host.querySelectorAll("h2"), (h) => h.id)).toEqual(entries.map((e) => e.id));
   });
 
-  it("keeps the anchor of a heading the sanitizer draws without one", () => {
-    // DOMPurify drops an id that would shadow a property of `document`, so
-    // the page finds headings by their section (data-section), and the
-    // address still says the heading's anchor.
+  it("gives a heading named like a property of document its anchor", () => {
+    // DOMPurify drops an id that would shadow a property of `document`; a
+    // heading's is kept (lib/sanitize.ts), so #links reaches "Links".
     const blocks = lexMarkdown("## Links\n\n## Images\n\n## Setup");
     expect(noteOutline(buildSectionTree<Token>(blocks)).map((e) => e.id)).toEqual(["links", "images", "setup"]);
     const host = document.createElement("div");
     host.innerHTML = renderTokens(blocks);
-    expect(Array.from(host.querySelectorAll("h2"), (h) => h.id)).toEqual(["", "", "setup"]);
+    expect(Array.from(host.querySelectorAll("h2"), (h) => h.id)).toEqual(["links", "images", "setup"]);
   });
 
   it("knows which sections enclose each heading, numbered as the fold markers are", () => {

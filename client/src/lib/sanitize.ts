@@ -51,6 +51,11 @@ export const SAFE_URI = /^(?:(?:https?|mailto):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$
 
 const DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|svg\+xml)[;,]/i;
 
+// A heading's anchor, as the renderer makes one (lib/markdown.ts slugify):
+// letters, digits, marks, _ and -.
+const HEADING = /^H[1-6]$/;
+const ANCHOR = /^[\p{L}\p{N}\p{M}_-]+$/u;
+
 /**
  * The attribute the renderer marks its own task checkboxes with. Raw HTML in a
  * note cannot forge it: data-* attributes are stripped, and only a value
@@ -79,6 +84,17 @@ function instance(): Purifier {
     if (name === TASK_ATTR) {
       if (nonce && data.attrValue.startsWith(`${nonce}:`)) data.forceKeepAttr = true;
       else data.keepAttr = false;
+      return;
+    }
+    // A heading keeps its anchor. DOMPurify drops an id that names a property
+    // of `document` — links, images, title, open — against DOM clobbering,
+    // which left headings by those names with no anchor to link to. A heading
+    // cannot clobber: only the name of an embed, form, iframe, img or object,
+    // and the id of an object or img, become document's named properties (HTML,
+    // "Document named properties"). So an h1–h6 id shaped as an anchor stays;
+    // any other id is DOMPurify's to judge, as before.
+    if (name === "id" && HEADING.test(node.nodeName) && ANCHOR.test(data.attrValue)) {
+      data.forceKeepAttr = true;
       return;
     }
     // data: URIs: an <img src> holding an image, and nothing else.

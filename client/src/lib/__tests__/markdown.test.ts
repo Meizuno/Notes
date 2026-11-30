@@ -123,6 +123,23 @@ describe("sanitizing a note's markdown", () => {
   });
 });
 
+describe("heading anchors", () => {
+  it("are kept even when named like a property of document", () => {
+    const host = document.createElement("div");
+    host.append(sanitize('<h2 id="links">Links</h2><h3 id="title">Title</h3><h4 id="open">Open</h4>'));
+    expect(Array.from(host.querySelectorAll("h2, h3, h4"), (h) => h.id)).toEqual(["links", "title", "open"]);
+  });
+
+  it("but nothing else is: the clobbering guard holds off headings", () => {
+    const host = document.createElement("div");
+    host.append(sanitize('<a id="links" href="/x">x</a><img name="cookie" id="images" src="/a.png"><p id="title">p</p>'));
+    expect(host.querySelector("a")!.id).toBe("");
+    expect(host.querySelector("img")!.getAttribute("name")).toBeNull();
+    expect(host.querySelector("img")!.id).toBe("");
+    expect(host.querySelector("p")!.id).toBe("");
+  });
+});
+
 describe("links", () => {
   it("routes an internal link through the app, keeping its href", () => {
     const a = dom("[Other note](/other-note)").querySelector("a")!;
