@@ -8,6 +8,9 @@ import asyncpg
 from notes.vault.exceptions import LanguageTaken, SlugTaken
 from notes.vault.links import first_context, in_title_order
 from notes.vault.models import (
+    REVISION_CHARACTERS_KEPT,
+    REVISIONS_ALWAYS_KEPT,
+    REVISIONS_KEPT,
     Backlink,
     Criteria,
     Note,
@@ -16,6 +19,8 @@ from notes.vault.models import (
     NoteListItem,
     NotePage,
     NoteSummary,
+    Revision,
+    RevisionSummary,
     Term,
     TranslationDraft,
     Visibility,
@@ -55,6 +60,35 @@ _PAGE_COLUMNS: Final = (
     " n.visibility::text AS visibility, n.updated_at,"
     f" ARRAY[n.language] || {_TRANSLATED.format(note='n')} AS languages,"
     " n.tags, n.status"
+)
+
+# What a revision keeps of the note as written (migration 000007): `prior` in
+# a write's statement selects these, and the same, spelled over the written
+# row, say whether anything changed.
+_STATE_COLUMNS: Final = (
+    "id, language, title, description, content, folder, tags, status,"
+    " visibility, is_shared"
+)
+# The text is compared without its fold markers (models.unfolded): a click
+# that folds a section saves the note, and is no change worth keeping.
+_UNFOLDED: Final = (
+    "regexp_replace({row}.content,"
+    " '[[:blank:]]*<!--[[:space:]]*collapsed[[:space:]]*-->', '', 'g')"
+)
+_STATE_OF: Final = (
+    "{row}.title, {row}.description, " + _UNFOLDED + ", {row}.folder, {row}.tags,"
+    " {row}.status, {row}.visibility::text, {row}.is_shared, {row}.language"
+)
+_TEXT_OF: Final = "{row}.title, {row}.description, " + _UNFOLDED
+# One version's history: the note as written, or its version in a language.
+_VERSION: Final = (
+    "note_id = {note}::uuid AND is_original = {original}"
+    " AND ({original} OR language = {language}::text)"
+)
+_REVISION_COLUMNS: Final = (
+    "r.id, r.note_id::text AS note_id, r.language, r.is_original, r.created_at,"
+    " r.author_id, coalesce(u.name, u.email) AS author, r.token_name, r.title,"
+    " r.size"
 )
 
 
@@ -305,6 +339,68 @@ def _to_summary(row: asyncpg.Record) -> NoteSummary:
     )
 
 
+def _keep_revision(
+    params: Params, viewer: str, token: str | None, *, original: bool, source: str
+) -> str:
+    """The INSERT that keeps `prior` — the state a write's statement replaced
+    — as a revision made by `viewer` through `token`, now, from `source` (the
+    FROM list: `prior`, or `prior, written` when the caller compares the two).
+    The caller adds the condition, if any, and the RETURNING."""
+    author = params.add(viewer)
+    via = params.add(token)
+    own = (
+        "prior.folder, prior.tags, prior.status, prior.visibility, prior.is_shared"
+        if original
+        else "NULL, NULL, NULL, NULL::note_visibility, NULL"
+    )
+    return (
+        "INSERT INTO note_revisions (note_id, is_original, language, title,"
+        " description, content, folder, tags, status, visibility, is_shared,"
+        " size, author_id, token_name, created_at)"
+        f" SELECT prior.id, {'true' if original else 'false'}, prior.language,"
+        f" prior.title, prior.description, prior.content, {own},"
+        f" char_length(prior.content), {author}::text, {via}::text, {_NOW}"
+        f" FROM {source}"
+    )
+
+
+def _to_revision_summary(row: asyncpg.Record) -> RevisionSummary:
+    return RevisionSummary(
+        id=row["id"],
+        note_id=row["note_id"],
+        language=row["language"],
+        original=row["is_original"],
+        created_at=row["created_at"],
+        author_id=row["author_id"],
+        author=row["author"],
+        token=row["token_name"],
+        title=row["title"],
+        size=row["size"],
+    )
+
+
+def _to_revision(row: asyncpg.Record) -> Revision:
+    return Revision(
+        id=row["id"],
+        note_id=row["note_id"],
+        language=row["language"],
+        original=row["is_original"],
+        created_at=row["created_at"],
+        author_id=row["author_id"],
+        author=row["author"],
+        token=row["token_name"],
+        title=row["title"],
+        size=row["size"],
+        description=row["description"],
+        content=row["content"],
+        folder=row["folder"],
+        tags=None if row["tags"] is None else tuple(row["tags"]),
+        status=row["status"],
+        visibility=None if row["visibility"] is None else Visibility(row["visibility"]),
+        is_shared=row["is_shared"],
+    )
+
+
 class SqlNoteRepository:
     def __init__(self, connection: asyncpg.Connection) -> None:
         self._connection = connection
@@ -504,84 +600,228 @@ class SqlNoteRepository:
         assert row is not None  # noqa: S101 - RETURNING always yields a row
         return _to_note(row)
 
-    async def update(self, viewer: str, key: str, changes: NoteChanges) -> Note | None:
+    async def _lock(self, viewer: str, key: str) -> asyncpg.Record | None:
+        """The note at `key` within the viewer's write scope, its row locked
+        until the transaction ends: every write to a note, of any version,
+        takes it first, so the state a revision keeps is the one the write
+        replaced — never an older one a concurrent write had already
+        replaced."""
         params = Params()
-        sets = []
-        for column, value in changes.written().items():
-            if isinstance(value, Visibility):
-                sets.append(f"{column} = {params.add(value.value)}::note_visibility")
-            else:
-                sets.append(f"{column} = {params.add(value)}")
-        sets.append(f"updated_at = {_NOW}")
-        scope = visible_to(viewer, params)
-        # The note's own language may not become one it has a translation in:
-        # two versions in one language would leave a reader with no way to
-        # tell which they were shown.
-        clash = ""
-        if isinstance(changes.language, str):
-            clash = (
-                " AND NOT EXISTS (SELECT 1 FROM note_translations t"
-                " WHERE t.note_id = notes.id"
-                f" AND t.language = {params.add(changes.language)})"
-            )
-        # Resolved and written in one statement, with the scope checked again
-        # on the row being written: a note soft-deleted between the two halves
-        # is not updated.
-        row = await self._connection.fetchrow(
-            f"""
-            UPDATE notes SET {", ".join(sets)}
-            WHERE id = (SELECT id FROM notes WHERE {scope} AND {key_match(key, params)}
-                        LIMIT 1)
-              AND {scope}{clash}
-            RETURNING {_NOTE_COLUMNS}
-            """,
+        return await self._connection.fetchrow(
+            "SELECT id::text AS id, language FROM notes"
+            f" WHERE {visible_to(viewer, params)} AND {key_match(key, params)}"
+            " LIMIT 1 FOR UPDATE",
             *params.values,
         )
-        if row is not None:
+
+    async def update(
+        self, viewer: str, key: str, changes: NoteChanges, *, token: str | None = None
+    ) -> Note | None:
+        async with self._connection.transaction():
+            target = await self._lock(viewer, key)
+            if target is None:
+                return None
+            params = Params()
+            note_id = params.add(target["id"])
+            sets = []
+            for column, value in changes.written().items():
+                if isinstance(value, Visibility):
+                    sets.append(
+                        f"{column} = {params.add(value.value)}::note_visibility"
+                    )
+                else:
+                    sets.append(f"{column} = {params.add(value)}")
+            sets.append(f"updated_at = {_NOW}")
+            # The note's own language may not become one it has a translation
+            # in: two versions in one language would leave a reader with no
+            # way to tell which they were shown.
+            clash = ""
+            if isinstance(changes.language, str):
+                clash = (
+                    " AND NOT EXISTS (SELECT 1 FROM note_translations t"
+                    " WHERE t.note_id = notes.id"
+                    f" AND t.language = {params.add(changes.language)})"
+                )
+            # `prior` is the row as this statement found it — before its own
+            # UPDATE, which the other parts of one statement never see — and
+            # it is kept only when what it holds differs from what replaced it.
+            keep = _keep_revision(
+                params, viewer, token, original=True, source="prior, written"
+            )
+            row = await self._connection.fetchrow(
+                f"""
+                WITH prior AS (
+                    SELECT {_STATE_COLUMNS} FROM notes WHERE id = {note_id}::uuid
+                ), written AS (
+                    UPDATE notes SET {", ".join(sets)}
+                    WHERE id = {note_id}::uuid{clash}
+                    RETURNING {_NOTE_COLUMNS}
+                ), kept AS (
+                    {keep}
+                    WHERE ({_STATE_OF.format(row="prior")})
+                          IS DISTINCT FROM ({_STATE_OF.format(row="written")})
+                    RETURNING id
+                )
+                SELECT written.*, EXISTS (SELECT 1 FROM kept) AS kept FROM written
+                """,
+                *params.values,
+            )
+            if row is None:
+                # The note is in scope — it is locked — so only the clash
+                # stopped the write.
+                raise LanguageTaken(
+                    f"The note already has a version in {changes.language}"
+                )
+            if row["kept"]:
+                await self._prune(target["id"], original=True, language=None)
             return _to_note(row)
-        if clash and await self.find(viewer, key) is not None:
-            raise LanguageTaken(f"The note already has a version in {changes.language}")
-        return None
 
     async def save_translation(
-        self, viewer: str, key: str, draft: TranslationDraft
+        self,
+        viewer: str,
+        key: str,
+        draft: TranslationDraft,
+        *,
+        token: str | None = None,
     ) -> Note | None:
+        async with self._connection.transaction():
+            target = await self._lock(viewer, key)
+            if target is None:
+                return None
+            if draft.language == target["language"]:
+                raise LanguageTaken(f"The note is written in {draft.language}")
+            params = Params()
+            note_id = params.add(target["id"])
+            language = params.add(draft.language)
+            keep = _keep_revision(
+                params, viewer, token, original=False, source="prior, written"
+            )
+            kept = await self._connection.fetchval(
+                f"""
+                WITH prior AS (
+                    SELECT note_id AS id, language, title, description, content
+                    FROM note_translations
+                    WHERE note_id = {note_id}::uuid AND language = {language}
+                ), written AS (
+                    INSERT INTO note_translations (note_id, language, title,
+                                                   description, content,
+                                                   created_at, updated_at)
+                    VALUES ({note_id}::uuid, {language}, {params.add(draft.title)},
+                            {params.add(draft.description)},
+                            {params.add(draft.content)}, {_NOW}, {_NOW})
+                    ON CONFLICT (note_id, language) DO UPDATE
+                       SET title = EXCLUDED.title,
+                           description = EXCLUDED.description,
+                           content = EXCLUDED.content,
+                           updated_at = EXCLUDED.updated_at
+                    RETURNING title, description, content
+                ), kept AS (
+                    {keep}
+                    WHERE ({_TEXT_OF.format(row="prior")})
+                          IS DISTINCT FROM ({_TEXT_OF.format(row="written")})
+                    RETURNING id
+                )
+                SELECT EXISTS (SELECT 1 FROM kept)
+                """,
+                *params.values,
+            )
+            if kept:
+                await self._prune(
+                    target["id"], original=False, language=draft.language
+                )
+            return await self.find(viewer, target["id"], language=draft.language)
+
+    async def delete_translation(
+        self, viewer: str, key: str, language: str, *, token: str | None = None
+    ) -> bool:
+        async with self._connection.transaction():
+            target = await self._lock(viewer, key)
+            if target is None:
+                return False
+            params = Params()
+            note_id = params.add(target["id"])
+            gone = params.add(language)
+            keep = _keep_revision(params, viewer, token, original=False, source="prior")
+            deleted = await self._connection.fetchval(
+                f"""
+                WITH prior AS (
+                    DELETE FROM note_translations
+                    WHERE note_id = {note_id}::uuid AND language = {gone}
+                    RETURNING note_id AS id, language, title, description, content
+                ), kept AS (
+                    {keep}
+                    RETURNING id
+                )
+                SELECT count(*) FROM prior
+                """,
+                *params.values,
+            )
+            if deleted:
+                await self._prune(target["id"], original=False, language=language)
+            return bool(deleted)
+
+    async def _prune(
+        self, note_id: str, *, original: bool, language: str | None
+    ) -> None:
+        """Retention, for one version's history (models.REVISIONS_KEPT and
+        the two beside it): the newest states, as many as fit."""
+        await self._connection.execute(
+            f"""
+            DELETE FROM note_revisions WHERE id IN (
+                SELECT id FROM (
+                    SELECT id, row_number() OVER newest AS n,
+                           sum(size) OVER newest AS characters
+                    FROM note_revisions
+                    WHERE {_VERSION.format(note="$1", original="$2", language="$3")}
+                    WINDOW newest AS (ORDER BY id DESC)
+                ) AS history
+                WHERE n > $4 OR (n > $5 AND characters > $6)
+            )
+            """,
+            note_id,
+            original,
+            language,
+            REVISIONS_KEPT,
+            REVISIONS_ALWAYS_KEPT,
+            REVISION_CHARACTERS_KEPT,
+        )
+
+    async def revisions(
+        self, viewer: str, key: str, language: str | None = None
+    ) -> list[RevisionSummary] | None:
         note = await self.find(viewer, key)
         if note is None:
             return None
-        if draft.language == note.original_language:
-            raise LanguageTaken(f"The note is written in {draft.language}")
-        await self._connection.execute(
-            f"""
-            INSERT INTO note_translations (note_id, language, title, description,
-                                           content, created_at, updated_at)
-            VALUES ($1::uuid, $2, $3, $4, $5, {_NOW}, {_NOW})
-            ON CONFLICT (note_id, language) DO UPDATE
-               SET title = EXCLUDED.title, description = EXCLUDED.description,
-                   content = EXCLUDED.content, updated_at = EXCLUDED.updated_at
-            """,
+        original = language is None or language == note.original_language
+        rows = await self._connection.fetch(
+            f"SELECT {_REVISION_COLUMNS} FROM note_revisions r"
+            " LEFT JOIN users u ON u.id = r.author_id"
+            f" WHERE {_VERSION.format(note='$1', original='$2', language='$3')}"
+            " ORDER BY r.id DESC",
             note.id,
-            draft.language,
-            draft.title,
-            draft.description,
-            draft.content,
+            original,
+            None if original else language,
         )
-        return await self.find(viewer, note.id, language=draft.language)
+        return [_to_revision_summary(row) for row in rows]
 
-    async def delete_translation(self, viewer: str, key: str, language: str) -> bool:
+    async def revision(
+        self, viewer: str, key: str, revision_id: int
+    ) -> Revision | None:
         params = Params()
-        scope = visible_to(viewer, params)
-        match = key_match(key, params)
-        deleted = await self._connection.fetchval(
-            f"""
-            DELETE FROM note_translations
-            WHERE language = {params.add(language)}
-              AND note_id = (SELECT id FROM notes WHERE {scope} AND {match} LIMIT 1)
-            RETURNING note_id
-            """,
+        # The scope, and the note, are resolved inside the subquery, over
+        # `notes` alone: a revision has columns of the same names.
+        note = (
+            f"(SELECT id FROM notes WHERE {visible_to(viewer, params)}"
+            f" AND {key_match(key, params)} LIMIT 1)"
+        )
+        row = await self._connection.fetchrow(
+            f"SELECT {_REVISION_COLUMNS}, r.description, r.content, r.folder,"
+            " r.tags, r.status, r.visibility::text AS visibility, r.is_shared"
+            " FROM note_revisions r LEFT JOIN users u ON u.id = r.author_id"
+            f" WHERE r.id = {params.add(revision_id)} AND r.note_id = {note}",
             *params.values,
         )
-        return deleted is not None
+        return None if row is None else _to_revision(row)
 
     async def tag_counts(self, viewer: str | None) -> list[tuple[str, int]]:
         params = Params()

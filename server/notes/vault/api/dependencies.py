@@ -11,9 +11,12 @@ from notes.vault.use_cases.find_published_note import FindPublishedNoteUseCase
 from notes.vault.use_cases.list_backlinks import ListBacklinksUseCase
 from notes.vault.use_cases.list_notes import ListNotesUseCase
 from notes.vault.use_cases.list_pages import ListPagesUseCase
+from notes.vault.use_cases.list_revisions import ListRevisionsUseCase
 from notes.vault.use_cases.read_graph import ReadGraphUseCase
 from notes.vault.use_cases.read_note import ReadNoteUseCase
+from notes.vault.use_cases.read_revision import ReadRevisionUseCase
 from notes.vault.use_cases.read_tree import ReadTreeUseCase
+from notes.vault.use_cases.restore_revision import RestoreRevisionUseCase
 from notes.vault.use_cases.tags import ListTagsUseCase, ReadRelatedUseCase
 from notes.vault.use_cases.translate_note import (
     DeleteTranslationUseCase,
@@ -126,3 +129,21 @@ async def get_read_related_use_case(
     notes: NoteRepository = Depends(get_note_repo),
 ) -> ReadRelatedUseCase:
     return ReadRelatedUseCase(notes)
+
+
+async def get_list_revisions_use_case(
+    notes: NoteRepository = Depends(get_note_repo),
+) -> ListRevisionsUseCase:
+    return ListRevisionsUseCase(notes)
+
+
+async def get_read_revision_use_case(
+    notes: NoteRepository = Depends(get_note_repo),
+) -> ReadRevisionUseCase:
+    return ReadRevisionUseCase(notes)
+
+
+async def get_restore_revision_use_case(
+    notes: NoteRepository = Depends(get_note_repo),
+) -> RestoreRevisionUseCase:
+    return RestoreRevisionUseCase(notes)

@@ -22,7 +22,16 @@ from pydantic import (
 
 from notes.shared.text import iso, js_length, trim
 from notes.vault.graph import Graph
-from notes.vault.models import UNSET, Backlink, Note, NoteSummary, Unset, Visibility
+from notes.vault.models import (
+    UNSET,
+    Backlink,
+    Note,
+    NoteSummary,
+    Revision,
+    RevisionSummary,
+    Unset,
+    Visibility,
+)
 
 VisibilityName = Literal["PRIVATE", "PROTECTED", "PUBLIC"]
 # models.LANGUAGES, spelled for the validator (a test holds the two equal).
@@ -313,3 +322,77 @@ def visibility_of(name: VisibilityName | Unset | None) -> Visibility | Unset:
     if name is None or name is UNSET:
         return UNSET
     return Visibility(name)
+
+
+class RevisionSummaryResponse(BaseModel):
+    """A row of GET /api/notes/{key}/revisions: a state of the version that
+    a change replaced, newest first.
+
+    `created_at` is when that change was made; `author` who made it (their
+    name, or their e-mail, null when the vault does not know them) and
+    `yours` whether it was the reader; `via` how — "web" in the app, "token"
+    through the API token named `token` (MCP, ai-chat). `original` says
+    whether it is a state of the note as written or of its version in
+    `language`; `size` is its text's length in characters.
+    """
+
+    id: int
+    language: str
+    original: bool
+    created_at: str
+    author: str | None
+    yours: bool
+    via: Literal["web", "token"]
+    token: str | None
+    title: str
+    size: int
+
+    @classmethod
+    def from_domain(
+        cls, revision: RevisionSummary, viewer: str
+    ) -> "RevisionSummaryResponse":
+        return cls(**_revision_fields(revision, viewer))
+
+
+class RevisionResponse(RevisionSummaryResponse):
+    """GET /api/notes/{key}/revisions/{id}: the row, and the state itself.
+    folder, tags, status, visibility and is_shared are the note's, kept
+    with a state of the note as written; null in a translation's."""
+
+    description: str | None
+    content: str
+    folder: str | None
+    tags: list[str] | None
+    status: str | None
+    visibility: VisibilityName | None
+    is_shared: bool | None
+
+    @classmethod
+    def from_revision(cls, revision: Revision, viewer: str) -> "RevisionResponse":
+        return cls(
+            **_revision_fields(revision, viewer),
+            description=revision.description,
+            content=revision.content,
+            folder=revision.folder,
+            tags=None if revision.tags is None else list(revision.tags),
+            status=revision.status,
+            visibility=(
+                None if revision.visibility is None else revision.visibility.value
+            ),
+            is_shared=revision.is_shared,
+        )
+
+
+def _revision_fields(revision: RevisionSummary, viewer: str) -> dict[str, Any]:
+    return {
+        "id": revision.id,
+        "language": revision.language,
+        "original": revision.original,
+        "created_at": iso(revision.created_at),
+        "author": revision.author,
+        "yours": revision.author_id == viewer,
+        "via": revision.via,
+        "token": revision.token,
+        "title": revision.title,
+        "size": revision.size,
+    }

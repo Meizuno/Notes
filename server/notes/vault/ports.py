@@ -8,6 +8,8 @@ from notes.vault.models import (
     NoteDraft,
     NotePage,
     NoteSummary,
+    Revision,
+    RevisionSummary,
     TranslationDraft,
 )
 
@@ -79,9 +81,17 @@ class NoteRepository(Protocol):
     async def create(self, owner: str, slug: str, draft: NoteDraft) -> Note:
         """Raises SlugTaken when a concurrent create took the slug first."""
 
-    async def update(self, viewer: str, key: str, changes: NoteChanges) -> Note | None:
-        """Within the viewer's scope, in one statement; None when nothing in
-        scope matched. Sets updated_at, whatever else it writes."""
+    async def update(
+        self, viewer: str, key: str, changes: NoteChanges, *, token: str | None = None
+    ) -> Note | None:
+        """Within the viewer's scope; None when nothing in scope matched. Sets
+        updated_at, whatever else it writes.
+
+        The state it replaces is kept as a revision of the note as written,
+        in the same transaction — made by `viewer`, through the API token
+        named `token` (None: in the app) — unless nothing it holds changed.
+        Every write to a note, of any version, takes the note's row first, so
+        two writes never keep the same state twice or miss one between."""
 
     async def soft_delete(self, viewer: str, key: str) -> bool:
         """Marks it deleted within the viewer's scope; whether anything was."""
@@ -97,12 +107,38 @@ class NoteRepository(Protocol):
         when the note itself is out of reach (read as by its URL)."""
 
     async def save_translation(
-        self, viewer: str, key: str, draft: TranslationDraft
+        self,
+        viewer: str,
+        key: str,
+        draft: TranslationDraft,
+        *,
+        token: str | None = None,
     ) -> Note | None:
         """Writes the note's version in draft.language — a new one or over
         the old — within the viewer's write scope, and returns the note in
         that version; None when nothing in scope matched. Raises
-        LanguageTaken for the note's own language."""
+        LanguageTaken for the note's own language. The version it replaces
+        is kept as a revision, as `update` keeps the note's."""
 
-    async def delete_translation(self, viewer: str, key: str, language: str) -> bool:
-        """Removes the version in `language`; whether there was one in scope."""
+    async def delete_translation(
+        self, viewer: str, key: str, language: str, *, token: str | None = None
+    ) -> bool:
+        """Removes the version in `language`; whether there was one in scope.
+        Its last state is kept as a revision, so a restore brings it back."""
+
+    async def revisions(
+        self, viewer: str, key: str, language: str | None = None
+    ) -> list[RevisionSummary] | None:
+        """The history of one version of the note, newest first: the note
+        as written when `language` is None or the note's own, its version in
+        `language` otherwise — one since deleted included. Only for a note
+        the viewer may edit — the write scope, never by link: an old state
+        may hold what was taken out of a note on purpose. None when the
+        note is not theirs to edit."""
+
+    async def revision(
+        self, viewer: str, key: str, revision_id: int
+    ) -> Revision | None:
+        """One kept state of the note, in full, in the same scope as
+        `revisions`; None when the note is out of reach or the revision is
+        not one of its."""
