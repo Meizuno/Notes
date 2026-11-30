@@ -46,6 +46,22 @@ describe("the API module", () => {
     expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: "DELETE" });
   });
 
+  it("asks for the notes that link to one, by its key", async () => {
+    const row = {
+      id: "b1",
+      slug: "reading",
+      title: "Reading list",
+      folder: "Books",
+      context: "Finish the blue book by May",
+      link: [7, 20],
+    };
+    fetchMock.mockResolvedValueOnce(json(200, [row]));
+    expect(await api.getBacklinks("ddd/x")).toEqual([row]);
+    expect(String(fetchMock.mock.calls[0]![0])).toBe("/api/notes/ddd%2Fx/backlinks");
+    fetchMock.mockResolvedValueOnce(json(404, { statusCode: 404, statusMessage: "Note not found", message: "x" }));
+    await expect(api.getBacklinks("gone")).rejects.toMatchObject({ status: 404 });
+  });
+
   it("sends a note write as JSON", async () => {
     fetchMock.mockResolvedValueOnce(json(200, { id: "n" }));
     await api.updateNote("my-note", { content: "hi" });

@@ -1,6 +1,7 @@
 import type {
   ApiToken,
   AuthConfig,
+  Backlink,
   CreateNoteInput,
   DeleteNoteResult,
   Graph,
@@ -85,6 +86,9 @@ export const api = {
     apiFetch<Note>(`${notePath(key)}/translations/${language}`, put(input)),
   deleteTranslation: (key: string, language: Language) =>
     apiFetch<DeleteNoteResult>(`${notePath(key)}/translations/${language}`, del),
+  /** The notes that link to this one, by title, each titled in the interface's
+   *  language (the server reads its cookie). 404 where the note is. */
+  getBacklinks: (key: string) => apiFetch<Backlink[]>(`${notePath(key)}/backlinks`),
   createNote: (input: CreateNoteInput) => apiFetch<Note>("/api/notes", post(input)),
   updateNote: (key: string, input: UpdateNoteInput) => apiFetch<Note>(notePath(key), put(input)),
   deleteNote: (key: string) => apiFetch<DeleteNoteResult>(notePath(key), del),

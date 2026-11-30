@@ -93,6 +93,10 @@ const cs: Messages = {
     deleteVersionTitle: "Smazat verzi {language}?",
     deleteVersionDescription: "Poznámka sama i její ostatní verze zůstanou.",
   },
+  backlinks: {
+    title: "Odkazují sem",
+    count: { one: "{n} poznámka", few: "{n} poznámky", many: "{n} poznámky", other: "{n} poznámek" },
+  },
   visibility: {
     PRIVATE: { label: "Soukromá", description: "Číst ji můžete jen vy" },
     PROTECTED: { label: "Chráněná", description: "Číst ji může kdokoli přihlášený" },

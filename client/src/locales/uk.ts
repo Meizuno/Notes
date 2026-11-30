@@ -93,6 +93,10 @@ const uk: Messages = {
     deleteVersionTitle: "Видалити версію {language}?",
     deleteVersionDescription: "Сама нотатка та інші її версії залишаться.",
   },
+  backlinks: {
+    title: "Сюди посилаються",
+    count: { one: "{n} нотатка", few: "{n} нотатки", many: "{n} нотаток", other: "{n} нотатки" },
+  },
   visibility: {
     PRIVATE: { label: "Приватна", description: "Читаєте лише ви" },
     PROTECTED: { label: "Захищена", description: "Читає будь-хто, хто увійшов" },

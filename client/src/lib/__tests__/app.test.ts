@@ -6,7 +6,7 @@ import ui from "@nuxt/ui/vue-plugin";
 import App from "../../App.vue";
 import router from "../../router";
 import { loadUser } from "../../composables/useAuth";
-import type { Graph, Note, TreeNote } from "../types";
+import type { Backlink, Graph, Note, TreeNote } from "../types";
 
 // The whole app, mounted in jsdom against a fake server: what main.ts does,
 // then a walk through the pages. Not a browser — layout and the graph's
@@ -56,6 +56,18 @@ const GRAPH: Graph = {
   edges: [{ source: NOTE.id, target: "folder:Programming" }],
 };
 
+// The notes that link to the first one; the others have none (a 404 here).
+const BACKLINKS: Backlink[] = [
+  {
+    id: "n2",
+    slug: "second-note",
+    title: "Second note",
+    folder: "Reading",
+    context: "Start with the first note, then this one.",
+    link: [11, 25],
+  },
+];
+
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -66,6 +78,9 @@ const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
   if (url === "/api/notes/tree") return json(200, TREE);
   if (url === "/api/graph") return json(200, GRAPH);
   if (url === `/api/notes/${NOTE.slug}` && method === "GET") return json(200, NOTE);
+  // The editor reads the version it opens by name.
+  if (url === `/api/notes/${NOTE.slug}?lang=en` && method === "GET") return json(200, NOTE);
+  if (url === `/api/notes/${NOTE.slug}/backlinks`) return json(200, BACKLINKS);
   if (url === "/api/notes/titled" && method === "GET") {
     return json(200, { ...NOTE, slug: "titled", title: "Titled", content: "# Titled\n\nBody text.\n\n## Part" });
   }
@@ -172,6 +187,29 @@ describe("the app", () => {
     expect(box.disabled).toBe(false);
   });
 
+  it("lists the notes that link to it under the note, but not while editing", async () => {
+    const card = () => root.querySelector<HTMLElement>('main section[aria-labelledby="kb-backlinks"]');
+    expect(card()?.querySelector("h2")?.textContent).toContain("Linked from");
+    expect(card()?.querySelector("h2")?.textContent).toContain("1 note");
+    const link = card()!.querySelector<HTMLAnchorElement>("li a")!;
+    expect(link.textContent?.trim()).toBe("Second note");
+    expect(link.getAttribute("href")).toBe("/second-note");
+    expect(card()!.textContent).toContain("Reading");
+    expect(card()!.querySelector("mark")?.textContent).toBe("the first note");
+    expect(card()!.querySelector("li p")?.textContent).toBe("Start with the first note, then this one.");
+
+    root.querySelector<HTMLButtonElement>('main button[aria-label="Edit note"]')!.click();
+    await settle();
+    expect(root.querySelector("main textarea")).not.toBeNull();
+    expect(card()).toBeNull();
+    const cancel = Array.from(root.querySelectorAll<HTMLButtonElement>("main button")).find(
+      (b) => b.textContent?.trim() === "Cancel",
+    )!;
+    cancel.click();
+    await settle();
+    expect(card()).not.toBeNull();
+  });
+
   it("folds a section by writing the marker back into the note", async () => {
     fetchMock.mockClear();
     const heading = root.querySelector<HTMLElement>(".kb-heading")!;
@@ -200,6 +238,8 @@ describe("the app", () => {
     expect(titles).toEqual(["Titled"]);
     expect(main.textContent).toContain("Body text.");
     expect(Array.from(main.querySelectorAll(".kb-heading")).map((h) => h.textContent?.trim())).toEqual(["Part"]);
+    // Nothing links to it: no card at all.
+    expect(main.querySelector('section[aria-labelledby="kb-backlinks"]')).toBeNull();
   });
 
   it("shows the editor with its preview on /new", async () => {

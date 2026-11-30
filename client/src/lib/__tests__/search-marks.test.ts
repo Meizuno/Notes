@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { markMatches, plainSnippet } from "../search-marks";
+import { markMatches, markRange, plainSnippet } from "../search-marks";
 
 describe("search result marks", () => {
   it("marks every matched word, whatever its case, as text", () => {
@@ -31,6 +31,27 @@ describe("search result marks", () => {
   it("returns the text unmarked for an empty query, and nothing for no text", () => {
     expect(markMatches("abc", "  ")).toEqual([{ text: "abc", hit: false }]);
     expect(markMatches("", "abc")).toEqual([]);
+  });
+});
+
+describe("a backlink's context, its link marked", () => {
+  it("marks the range and leaves the rest as text", () => {
+    expect(markRange("Read the blue book first.", 5, 18)).toEqual([
+      { text: "Read ", hit: false },
+      { text: "the blue book", hit: true },
+      { text: " first.", hit: false },
+    ]);
+  });
+
+  it("indexes as the server counted, a unicorn being two", () => {
+    const runs = markRange("🦄 DDD here", 3, 6);
+    expect(runs.find((r) => r.hit)?.text).toBe("DDD");
+  });
+
+  it("keeps an edge or an empty range from making empty runs", () => {
+    expect(markRange("DDD", 0, 3)).toEqual([{ text: "DDD", hit: true }]);
+    expect(markRange("a b", 2, 2)).toEqual([{ text: "a b", hit: false }]);
+    expect(markRange("abc", -4, 99)).toEqual([{ text: "abc", hit: true }]);
   });
 });
 

@@ -20,6 +20,9 @@ read, create, edit and delete notes.
   it that scrolls with the text.
 - **Charts** are drawn from a fenced `chart` block of CSV: line, bar, area,
   pie and scatter ([below](#charts)).
+- **Linked from:** under a note, the notes that link to it (`[text](/slug)`,
+  by id, by reference or as HTML; not from code), each with the line its link
+  is in. ai-chat asks the same through MCP (`list_backlinks`).
 - **Visibility** is per note: `PRIVATE`, `PROTECTED` or `PUBLIC`. A note can
   also be shared by link.
 - **Public notes** are pre-rendered for search engines.

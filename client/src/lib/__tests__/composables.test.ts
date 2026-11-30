@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { loadUser, useAuth } from "../../composables/useAuth";
+import { useBacklinks } from "../../composables/useBacklinks";
 import { useConfirm } from "../../composables/useConfirm";
 import { formatMarkdown } from "../../composables/useMarkdownFormatter";
 import { useNoteForm } from "../../composables/useNoteForm";
@@ -51,6 +52,42 @@ describe("the signed-in user", () => {
     expect(useAuth().user.value).toBeNull();
     expect(String(fetchMock.mock.calls[1]![0])).toBe("/api/auth/logout");
     expect(fetchMock.mock.calls[1]![1]).toMatchObject({ method: "POST" });
+  });
+});
+
+describe("the notes that link to a note", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  const row = (title: string) => ({ id: title, slug: title, title, folder: null, context: title, link: [0, 1] });
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps only the latest answer, whichever arrives first", async () => {
+    let answerFirst!: (r: Response) => void;
+    fetchMock
+      .mockReturnValueOnce(new Promise<Response>((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce(json(200, [row("Альфа")]));
+    const { backlinks, loadBacklinks } = useBacklinks("ddd");
+    const first = loadBacklinks();
+    await loadBacklinks();
+    answerFirst(json(200, [row("Alpha")]));
+    await first;
+    expect(backlinks.value.map((b) => b.title)).toEqual(["Альфа"]);
+    expect(String(fetchMock.mock.calls[0]![0])).toBe("/api/notes/ddd/backlinks");
+  });
+
+  it("keeps what it showed when the server cannot be reached", async () => {
+    fetchMock.mockResolvedValueOnce(json(200, [row("Alpha")])).mockRejectedValueOnce(new TypeError("offline"));
+    const { backlinks, loadBacklinks } = useBacklinks("ddd");
+    await loadBacklinks();
+    await loadBacklinks();
+    expect(backlinks.value.map((b) => b.title)).toEqual(["Alpha"]);
   });
 });
 

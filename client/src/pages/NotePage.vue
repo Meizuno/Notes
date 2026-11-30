@@ -3,9 +3,11 @@ import { useToast } from "@nuxt/ui/composables";
 import { computed, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
+import NoteBacklinks from "../components/NoteBacklinks.vue";
 import NoteContent from "../components/NoteContent.vue";
 import NoteForm from "../components/NoteForm.vue";
 import { useAuth } from "../composables/useAuth";
+import { useBacklinks } from "../composables/useBacklinks";
 import { useNoteEditor } from "../composables/useNoteEditor";
 import { useSearch } from "../composables/useSearch";
 import { useSidebar } from "../composables/useSidebar";
@@ -72,7 +74,15 @@ async function load(language = asked()) {
     applyHead(noteMeta.value);
   }
 }
-void load();
+
+// The notes that link to this one, under it. Asked for after the note: the
+// page draws without them, and a note that is not there has none.
+const { backlinks, loadBacklinks } = useBacklinks(id);
+async function loadWithBacklinks(language?: Language) {
+  await load(language);
+  if (noteMeta.value) await loadBacklinks();
+}
+void loadWithBacklinks(asked());
 
 /** Show another version, and say so in the address so it can be shared. */
 function showVersion(language: Language) {
@@ -80,13 +90,14 @@ function showVersion(language: Language) {
   void load(language);
 }
 
-// The interface's language changed: read the note in it, if it has a version.
+// The interface's language changed: read the note in it, if it has a version,
+// and the titles of the notes that link to it.
 watch(currentLocale, () => {
   if (editing.value) return;
   const query = { ...route.query };
   delete query.lang;
   void router.replace({ query });
-  void load(undefined);
+  void loadWithBacklinks(undefined);
 });
 
 // Not in the interface's language yet: said, and offered to whoever may edit.
@@ -382,6 +393,8 @@ const tier = computed(() => {
             :title="noteMeta.title"
           />
         </div>
+
+        <NoteBacklinks v-if="backlinks.length" :items="backlinks" class="mt-4 sm:mt-5" />
 
         <!-- Notes on the same subjects, wherever they are filed. -->
         <section v-if="related.length" class="surface mt-5 px-5 py-4 sm:px-9" :aria-label="t('related.heading')">

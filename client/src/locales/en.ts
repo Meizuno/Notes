@@ -105,6 +105,11 @@ const en = {
     deleteVersionTitle: "Delete the version {language}?",
     deleteVersionDescription: "The note itself and its other versions stay.",
   },
+  // The list under a note of the notes that link to it.
+  backlinks: {
+    title: "Linked from",
+    count: { one: "{n} note", other: "{n} notes" } as Plural,
+  },
   visibility: {
     PRIVATE: { label: "Private", description: "Only you can read" },
     PROTECTED: { label: "Protected", description: "Any signed-in user can read" },

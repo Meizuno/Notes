@@ -153,6 +153,21 @@ export interface NoteListItem {
 /** One line of the GET /api/notes stream: `{"meta":…}` first, then `{"item":…}` each. */
 export type NoteListLine = { meta: NoteListMeta } | { item: NoteListItem };
 
+/**
+ * One row of GET /api/notes/{key}/backlinks: a note that links to this one,
+ * titled in the reader's language, ordered by title.
+ */
+export interface Backlink {
+  id: string;
+  slug: string;
+  title: string;
+  folder: string | null;
+  /** The line or sentence the link is in, as plain text (~160 characters). */
+  context: string;
+  /** Where the link's own words are in `context`: [start, end), as string indexes. */
+  link: [number, number];
+}
+
 /** The signed-in user, as GET /api/auth/me answers. */
 export interface AuthUser {
   id: string;
