@@ -6,7 +6,9 @@ from typing import Final
 import asyncpg
 
 from notes.vault.exceptions import LanguageTaken, SlugTaken
+from notes.vault.links import first_context, in_title_order
 from notes.vault.models import (
+    Backlink,
     Criteria,
     Note,
     NoteChanges,
@@ -187,6 +189,19 @@ def folder_match(folder: str, params: Params) -> str:
     return f"(folder = {exact} OR folder LIKE {below})"
 
 
+def links_to(slug: str, note_id: str, params: Params) -> str:
+    """Text whose links may point at the note at `/<slug>` — or at its id, as
+    older links do — for a statement over `notes` or `note_translations`.
+
+    Answered by the GIN index on the keys each text's links point at
+    (migration 000006, `note_link_keys`), never by reading the text. A
+    narrowing, not the rule: the index cannot tell a link in code from one
+    in text, and vault/links.py reads the few rows it leaves precisely.
+    """
+    keys = params.add([slug.lower(), note_id.lower()])
+    return f"note_link_keys(content) && {keys}::text[]"
+
+
 def criteria_match(
     viewer: str | None, criteria: Criteria, params: Params, *, words: bool = True
 ) -> str:
@@ -248,6 +263,34 @@ def _to_item(row: asyncpg.Record) -> NoteListItem:
         languages=tuple(row["languages"]),
         tags=tuple(row["tags"]),
         status=row["status"],
+    )
+
+
+def _to_backlink(
+    versions: list[asyncpg.Record], target: asyncpg.Record, language: str | None
+) -> Backlink | None:
+    """A note that may link, from the rows of its versions that may — if one
+    of them really does. The version the reader is shown is read first, then
+    the note as written, so the context is in the title's language whenever
+    that version has the link."""
+    note = versions[0]
+
+    def preference(row: asyncpg.Record) -> tuple[bool, bool]:
+        return row["version"] != language, row["version"] != note["original"]
+
+    ordered = sorted(versions, key=preference)
+    context = first_context(
+        (row["body"] for row in ordered), target["slug"], target["id"]
+    )
+    if context is None:
+        return None
+    return Backlink(
+        id=note["id"],
+        slug=note["slug"],
+        title=note["title"],
+        folder=note["folder"],
+        context=context.text,
+        link=(context.start, context.end),
     )
 
 
@@ -377,6 +420,53 @@ class SqlNoteRepository:
             updated_at=version["updated_at"],
             language=language,
         )
+
+    async def backlinks(
+        self,
+        viewer: str | None,
+        key: str,
+        *,
+        by_link: bool = False,
+        language: str | None = None,
+    ) -> list[Backlink] | None:
+        params = Params()
+        scope = visible_to(viewer, params, by_link=by_link)
+        target = await self._connection.fetchrow(
+            "SELECT id::text AS id, slug FROM notes"
+            f" WHERE {scope} AND {key_match(key, params)} LIMIT 1",
+            *params.values,
+        )
+        if target is None:
+            return None
+        # Every version that may link — the notes' own text and their
+        # translations', each found through its own index of link keys — and
+        # the note it belongs to, if the viewer may see that note. Only these
+        # few are read in full, and links.py decides which really link: a
+        # link in code is in the text too, and SQL cannot tell it from one
+        # that is not.
+        params = Params()
+        linking = links_to(target["slug"], target["id"], params)
+        title = shown_title(language, params)
+        rows = await self._connection.fetch(
+            "WITH linking (note_id, version, body) AS ("
+            f"SELECT id, language, content FROM notes WHERE {linking}"
+            " UNION ALL"
+            " SELECT note_id, language, content FROM note_translations"
+            f" WHERE {linking})"
+            f" SELECT notes.id::text AS id, slug, {title} AS title, folder,"
+            " notes.language AS original, linking.version, linking.body"
+            " FROM linking JOIN notes ON notes.id = linking.note_id"
+            f" WHERE {visible_to(viewer, params)}"
+            f" AND notes.id <> {params.add(target['id'])}::uuid",
+            *params.values,
+        )
+        by_note: dict[str, list[asyncpg.Record]] = {}
+        for row in rows:
+            by_note.setdefault(row["id"], []).append(row)
+        found = (
+            _to_backlink(versions, target, language) for versions in by_note.values()
+        )
+        return in_title_order(backlink for backlink in found if backlink is not None)
 
     async def slug_taken(self, slug: str) -> bool:
         taken: bool = await self._connection.fetchval(

@@ -22,7 +22,7 @@ from pydantic import (
 
 from notes.shared.text import iso, js_length, trim
 from notes.vault.graph import Graph
-from notes.vault.models import UNSET, Note, NoteSummary, Unset, Visibility
+from notes.vault.models import UNSET, Backlink, Note, NoteSummary, Unset, Visibility
 
 VisibilityName = Literal["PRIVATE", "PROTECTED", "PUBLIC"]
 # models.LANGUAGES, spelled for the validator (a test holds the two equal).
@@ -195,6 +195,36 @@ class NoteResponse(BaseModel):
             languages=list(note.languages),
             tags=list(note.tags),
             status=note.status,
+        )
+
+
+class BacklinkResponse(BaseModel):
+    """A row of GET /api/notes/{key}/backlinks: a note that links to this
+    one, titled in the reader's language, and the line its link is in.
+
+    `link` is where the link's own words are in `context`, [start, end), in
+    UTF-16 code units — JavaScript's string indexes, so the client can cut
+    the words out to mark them whatever the text holds.
+    """
+
+    id: str
+    slug: str
+    title: str
+    folder: str | None
+    context: str
+    link: tuple[int, int]
+
+    @classmethod
+    def from_domain(cls, backlink: Backlink) -> "BacklinkResponse":
+        start, end = backlink.link
+        context = backlink.context
+        return cls(
+            id=backlink.id,
+            slug=backlink.slug,
+            title=backlink.title,
+            folder=backlink.folder,
+            context=context,
+            link=(js_length(context[:start]), js_length(context[:end])),
         )
 
 

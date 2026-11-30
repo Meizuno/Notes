@@ -21,6 +21,10 @@ from notes.vault.use_cases.find_published_note import (
     FindPublishedNoteCommand,
     FindPublishedNoteUseCase,
 )
+from notes.vault.use_cases.list_backlinks import (
+    ListBacklinksCommand,
+    ListBacklinksUseCase,
+)
 from notes.vault.use_cases.list_notes import ListNotesCommand, ListNotesUseCase
 from notes.vault.use_cases.list_pages import ListPagesCommand, ListPagesUseCase
 from notes.vault.use_cases.read_graph import ReadGraphCommand, ReadGraphUseCase
@@ -220,3 +224,32 @@ class TestReads:
         notes.add(slug="new-one")
         pages = await ListPagesUseCase(notes).execute(ListPagesCommand("u"))
         assert [n.slug for n in pages] == ["new-one", "old"]
+
+
+class TestBacklinks:
+    async def test_the_notes_that_link_by_title_within_the_scope(self, notes):
+        notes.add(slug="ddd")
+        notes.add(slug="b", title="beta", content="See [DDD](/ddd).")
+        notes.add(slug="a", title="Alpha", folder="F", content="- [x] [DDD](/ddd)")
+        notes.add(slug="c", content="`[DDD](/ddd)`")  # code, not a link
+        notes.add(
+            slug="p", owner="bob", visibility=Visibility.PRIVATE, content="[d](/ddd)"
+        )
+        found = await ListBacklinksUseCase(notes).execute(
+            ListBacklinksCommand("alice", "ddd")
+        )
+        assert [(b.slug, b.title, b.folder, b.context) for b in found] == [
+            ("a", "Alpha", "F", "DDD"),
+            ("b", "beta", None, "See DDD."),
+        ]
+
+    async def test_a_note_the_viewer_may_not_read_is_not_found(self, notes):
+        notes.add(
+            slug="draft", owner="bob", visibility=Visibility.PRIVATE, is_shared=True
+        )
+        backlinks = ListBacklinksUseCase(notes)
+        with pytest.raises(NoteNotFound):
+            await backlinks.execute(ListBacklinksCommand(None, "draft"))
+        assert await backlinks.execute(
+            ListBacklinksCommand(None, "draft", by_link=True)
+        ) == []

@@ -43,7 +43,7 @@ Modules:
 
 | module | what it owns | endpoints |
 |---|---|---|
-| `vault/` | the Note: visibility, slugs, the graph | `GET\|POST /api/notes`, `GET\|PUT\|DELETE /api/notes/{key}`, `GET /api/notes/tree`, `GET /api/graph` |
+| `vault/` | the Note: visibility, slugs, the graph, backlinks | `GET\|POST /api/notes`, `GET\|PUT\|DELETE /api/notes/{key}`, `GET /api/notes/{key}/backlinks`, `GET /api/notes/tree`, `GET /api/graph` |
 | `auth/` | sign-in (Google, dev), sessions, the allow-list | `/api/auth/google`, `/callback`, `/me`, `/refresh`, `/logout`, `/config`, `/dev` |
 | `token/` | personal API tokens for ai-chat | `GET\|POST /api/tokens`, `DELETE /api/tokens/{id}` |
 | `prompts/` | ai-chat's "Notes overview" prompt | `GET /api/prompts/notes` |
@@ -57,9 +57,10 @@ Files outside the list above, each one idea too long for `models.py`:
 | `vault/slugs.py` | title → slug, a port of `@sindresorhus/slugify` 3.0.0 |
 | `vault/transliteration.py` | its character table — GENERATED, see the file's header |
 | `vault/graph.py` | the vault as a folder-tree graph |
+| `vault/links.py` | what counts as a link to a note, and the words around one |
 | `auth/google.py` | the outbound Google OAuth adapter (not a repository) |
 | `auth/use_cases/admit.py` | the allow-list door both sign-ins go through |
-| `mcp/tools.py`, `mcp/server.py` | the five tools, and the SDK server that publishes them |
+| `mcp/tools.py`, `mcp/server.py` | the tools, and the SDK server that publishes them |
 | `shared/text.py` | where JavaScript's string semantics are part of the contract |
 | `shared/api/seo.py`, `shared/api/spa.py` | the head and pre-render for crawlers; the page rules |
 | `shared/charts.py` | a `chart` fence, read by the client's rules, for the pre-render's table |
@@ -261,9 +262,41 @@ route so the body is validated before the session, as the Nuxt handlers did.
   says so in its description, and its `snippet` is up to three excerpts; a
   note's versions in other languages (see Languages) add `language` to
   get_note, create_note and update_note, and two tools, `set_translation` and
-  `delete_translation`.
+  `delete_translation`; and `list_backlinks` (see Backlinks below) is new.
 - Slugs are fixed at creation and come from `vault/slugs.py`, which must keep
   giving `tests/vault/slug_cases.json`'s answers.
+
+### Backlinks
+
+`GET /api/notes/{key}/backlinks` answers `[{id, slug, title, folder, context,
+link}]`: the notes that link to this one, by title (case aside), each titled
+in the reader's language. `context` is the line or sentence the link is in,
+as plain text, at most about 160 characters, the link's own words kept;
+`link` is where those words are in it, `[start, end)` in UTF-16 code units,
+for the client to mark. The note itself is resolved as `GET /{key}` resolves
+it, by link, so it is 404 exactly when that is. The notes listed are in the
+tier scope, so a shared note is never listed. MCP `list_backlinks` (`{id}` →
+`{items: [{id, title, folder, context}]}`) keeps the tier scope throughout.
+
+- **A link** is a root-absolute path to the note, as the client's `linkKind`
+  reads one: `/<slug>`, `/<uuid>` (any case) or the old `/notes/<key>`,
+  ending where the key does (`#`, `?`, `)`, `>`, a quote, white space), so
+  `/ddd` is not `/ddd-overview`. It may be inline (`[t](/slug)`), by
+  reference (`[ref]: /slug`, its use shown) or HTML (`<a href="/slug">`).
+  Any version of a note counts. A note's links to itself do not, and nor
+  does a link in a fenced block, a code span or an HTML comment. An indented
+  code block is not read as code: four spaces in are as often a nested list.
+- **Found at read time, in two steps.** Migration 000006's GIN index on
+  `note_link_keys(content)`, over `notes` and `note_translations`, gives the
+  few texts whose links point at the note's slug or id
+  (`repositories.links_to`). `vault/links.py` then reads those precisely,
+  for code and for where a path ends, which the index cannot see. The
+  trigram indexes cannot do the first step: they see words, not the `](/`
+  before one, and a hub's slug ("rust") is a word in much of the vault.
+  There is no links table, so there is nothing to keep in step on every
+  save and translation. Postgres keeps the index, and building it was the
+  backfill. On ~2000 notes the p50 is about 1.5 ms, and a hub with ~40
+  linking notes takes about 30 ms.
 
 ---
 

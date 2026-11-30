@@ -19,7 +19,7 @@ pytestmark = pytest.mark.usefixtures("pool")
 
 PRISMA = Path(__file__).resolve().parents[1] / "fixtures" / "prisma"
 
-LATEST = 5
+LATEST = 6
 
 # `\d+ notes` of the production copy, as information_schema reads it.
 EXPECTED_COLUMNS = [
@@ -53,11 +53,14 @@ ADDED_COLUMNS = [SEARCH_COLUMN, LANGUAGE_COLUMN, TAGS_COLUMN, STATUS_COLUMN]
 
 
 def _with_search(indexes: dict[str, str]) -> dict[str, str]:
-    """And the indexes later migrations add: 000003's and 000005's."""
+    """The indexes later migrations add: 000003 the search vector's, 000005
+    the tags', 000006 the keys a note's links point at."""
     search, tags = "notes_search_vector_idx", "notes_tags_idx"
+    links = "notes_link_keys_idx"
     return indexes | {
         search: _index(search, "gin", "search_vector"),
         tags: _index(tags, "gin", "tags"),
+        links: _index(links, "gin", "note_link_keys(content)"),
     }
 
 

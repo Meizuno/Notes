@@ -111,6 +111,21 @@ class NotePage:
 
 
 @dataclass(frozen=True)
+class Backlink:
+    """A note that links to another: a row of the "Linked from" list under
+    it. `context` is the line or sentence the link is in, as plain text, and
+    `link` where the link's own words are in it — `context[start:end]`.
+    See vault/links.py for what counts as a link."""
+
+    id: str
+    slug: str
+    title: str
+    folder: str | None
+    context: str
+    link: tuple[int, int]
+
+
+@dataclass(frozen=True)
 class Criteria:
     """A list or search. `folder` takes the folder and everything under it;
     `limit` None means all of them (the prompts' folders view)."""

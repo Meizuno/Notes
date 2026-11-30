@@ -12,6 +12,7 @@ from notes.vault.api.dependencies import (
     get_delete_note_use_case,
     get_delete_translation_use_case,
     get_language,
+    get_list_backlinks_use_case,
     get_list_notes_use_case,
     get_read_note_use_case,
     get_read_related_use_case,
@@ -20,6 +21,7 @@ from notes.vault.api.dependencies import (
     get_update_note_use_case,
 )
 from notes.vault.api.schemas import (
+    BacklinkResponse,
     DeletedResponse,
     LanguageName,
     ListNotesQuery,
@@ -33,6 +35,10 @@ from notes.vault.api.schemas import (
 from notes.vault.models import UNSET, Criteria, NotePage, Visibility, make_snippet
 from notes.vault.use_cases.create_note import CreateNoteCommand, CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteCommand, DeleteNoteUseCase
+from notes.vault.use_cases.list_backlinks import (
+    ListBacklinksCommand,
+    ListBacklinksUseCase,
+)
 from notes.vault.use_cases.list_notes import ListNotesCommand, ListNotesUseCase
 from notes.vault.use_cases.read_note import ReadNoteCommand, ReadNoteUseCase
 from notes.vault.use_cases.read_tree import ReadTreeCommand, ReadTreeUseCase
@@ -165,6 +171,24 @@ async def read_note(
         ReadNoteCommand(viewer=viewer, key=key, by_link=True, language=language)
     )
     return NoteResponse.from_domain(note)
+
+
+@router.get("/{key}/backlinks")
+async def list_backlinks(
+    key: str,
+    viewer: str | None = Depends(get_viewer),
+    language: str | None = Depends(get_language),
+    backlinks: ListBacklinksUseCase = Depends(get_list_backlinks_use_case),
+) -> list[BacklinkResponse]:
+    """The notes that link to this one, by title:
+    `[{id, slug, title, folder, context, link}]` — each titled in the
+    reader's language, with the line its link is in (vault/links.py). Only
+    the notes the reader may see are listed; a note they may not read is
+    404, as GET /{key} answers, so its links say no more than it does."""
+    found = await backlinks.execute(
+        ListBacklinksCommand(viewer=viewer, key=key, by_link=True, language=language)
+    )
+    return [BacklinkResponse.from_domain(backlink) for backlink in found]
 
 
 @router.put("/{key}")

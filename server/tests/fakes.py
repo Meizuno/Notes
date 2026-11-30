@@ -16,7 +16,9 @@ from typing import Any
 from notes.auth.models import Account, RefreshToken, TokenPair
 from notes.token.models import ApiToken, TokenOwner
 from notes.vault.exceptions import LanguageTaken, SlugTaken
+from notes.vault.links import first_context, in_title_order
 from notes.vault.models import (
+    Backlink,
     Criteria,
     Note,
     NoteChanges,
@@ -274,6 +276,52 @@ class FakeNoteRepository:
             if self._matches(row, key) and self._visible(row, viewer, by_link=by_link):
                 return row.version(language)
         return None
+
+    async def backlinks(
+        self,
+        viewer: str | None,
+        key: str,
+        *,
+        by_link: bool = False,
+        language: str | None = None,
+    ) -> list[Backlink] | None:
+        target = next(
+            (
+                row
+                for row in self.rows
+                if self._matches(row, key)
+                and self._visible(row, viewer, by_link=by_link)
+            ),
+            None,
+        )
+        if target is None:
+            return None
+        found: list[Backlink] = []
+        for row in self.rows:
+            if row is target or not self._visible(row, viewer):
+                continue
+            # The SQL's order: the version the reader is shown, then the
+            # note as written, then the rest.
+            versions = sorted(
+                row.versions(),
+                key=lambda v: (v.language != language, v is not row.note),
+            )
+            context = first_context(
+                (v.content for v in versions), target.note.slug, target.note.id
+            )
+            if context is not None:
+                shown = row.version(language)
+                found.append(
+                    Backlink(
+                        id=shown.id,
+                        slug=shown.slug,
+                        title=shown.title,
+                        folder=shown.folder,
+                        context=context.text,
+                        link=(context.start, context.end),
+                    )
+                )
+        return in_title_order(found)
 
     async def slug_taken(self, slug: str) -> bool:
         # Every row, deleted ones too: the unique index does not care.

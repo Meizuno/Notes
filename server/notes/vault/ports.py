@@ -1,6 +1,7 @@
 from typing import Protocol
 
 from notes.vault.models import (
+    Backlink,
     Criteria,
     Note,
     NoteChanges,
@@ -50,6 +51,26 @@ class NoteRepository(Protocol):
         whoever holds its URL, anonymous included. Only single-note reads by
         URL pass it; listings and every write keep the tier scope, so a
         shared note is never listed and a stranger with the link cannot edit.
+        """
+
+    async def backlinks(
+        self,
+        viewer: str | None,
+        key: str,
+        *,
+        by_link: bool = False,
+        language: str | None = None,
+    ) -> list[Backlink] | None:
+        """The notes that link to the one at `key`, from any of their
+        versions, as vault/links.py reads a link — code is not a link, and a
+        note's links to itself do not count. Only the notes the viewer may
+        see, by the tier scope: a shared note is never listed here either.
+        Ordered by title, each titled in `language` where it has a version
+        in it; the context is the version shown when that one has the link.
+
+        None when the note at `key` is not the viewer's to see — with
+        `by_link` as `find` takes it — so its links are no more readable than
+        it is.
         """
 
     async def slug_taken(self, slug: str) -> bool:
