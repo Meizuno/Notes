@@ -114,9 +114,27 @@ export function useToc({ root, reveal }: Options) {
     schedule();
   }
 
+  /** Bring a heading to the top, under the header; null when it is not drawn. */
+  function align(index: number, behavior: ScrollBehavior): HTMLElement | null {
+    const el = headingElement(index);
+    if (!el) return null;
+    // The window, not scrollIntoView: that would also scroll the fold
+    // wrappers, which clip their content (overflow: hidden) and so are
+    // scroll containers of their own.
+    window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - scrollMargin(el), behavior });
+    return el;
+  }
+
   // Folds opening and closing, Shiki and charts arriving, images loading: the
-  // headings move without the window scrolling.
-  const resize = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+  // headings move without the window scrolling. A heading jumped to would be
+  // pushed out of sight by what arrives above it — a note opened at #links
+  // under seven charts landed a screen short — so until the reader scrolls
+  // on their own, the window follows it.
+  function onContentResize() {
+    if (pinned !== null) align(pinned, "auto");
+    schedule();
+  }
+  const resize = typeof ResizeObserver === "function" ? new ResizeObserver(onContentResize) : null;
   watch(
     root,
     (el, old) => {
@@ -152,17 +170,11 @@ export function useToc({ root, reveal }: Options) {
     // not yet be long enough to bring the heading to the top, and the
     // scroll would stop short.
     if (unfolding) await settle(root.value);
-    const el = headingElement(entry.index);
-    if (!el) return;
+    if (!headingElement(entry.index)) return;
     pinned = entry.index;
     current.value = entry.index;
-    // The window, not scrollIntoView: that would also scroll the fold
-    // wrappers, which clip their content (overflow: hidden) and so are
-    // scroll containers of their own.
-    window.scrollTo({
-      top: window.scrollY + el.getBoundingClientRect().top - scrollMargin(el),
-      behavior: behavior ?? (prefersReducedMotion() ? "auto" : "smooth"),
-    });
+    const el = align(entry.index, behavior ?? (prefersReducedMotion() ? "auto" : "smooth"));
+    if (!el) return;
     // A keyboard reader carries on from the heading, as after following a
     // link to it. The heading's wrapper is its fold toggle, and focusable.
     el.focus({ preventScroll: true });
