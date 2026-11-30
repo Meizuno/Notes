@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import { useImagePaste, type TextareaHost } from "../composables/useImagePaste";
 import { useMarkdownFormatter } from "../composables/useMarkdownFormatter";
 import { useScrollSync } from "../composables/useScrollSync";
+import { useStickyTables } from "../composables/useStickyTables";
 import { useVault } from "../composables/useVault";
 import { LOCALE_FLAGS, LOCALE_NAMES, LOCALES, t } from "../lib/i18n";
 import { applyMarkdown, type MarkdownAction } from "../lib/markdown-edit";
@@ -128,6 +129,7 @@ onBeforeUnmount(() => clearTimeout(previewTimer));
 
 // Side by side, the preview scrolls with the text and has no scroll of its own.
 const previewPane = useTemplateRef<HTMLElement>("previewPane");
+useStickyTables(previewPane);
 const { active: scrollSynced } = useScrollSync({
   editor: () => textareaEl(),
   pane: previewPane,
@@ -422,7 +424,7 @@ function onSubmit() {
         </div>
         <div
           ref="previewPane"
-          class="relative min-h-0 px-5 py-4 sm:px-7"
+          class="relative min-h-0 px-5 py-4 [--prose-sticky-top:0px] sm:px-7"
           :class="[mode === 'edit' ? 'hidden lg:block' : '', scrollSynced ? 'overflow-hidden' : 'overflow-y-auto']"
         >
           <!-- One child, so its size tells the scroll sync the render moved. -->

@@ -149,7 +149,9 @@ p {
 .prose .kb-fold-block {
   display: grid;
   grid-template-rows: 1fr;
-  overflow: hidden;
+  /* clip, not hidden: it clips the same, but is no scroll container, so a
+     long table's header row can stick to the page (useStickyTables). */
+  overflow: clip;
   transition: grid-template-rows 220ms ease, opacity 180ms ease;
   opacity: 1;
 }
@@ -170,7 +172,7 @@ p {
                      "zero them out when folded" rule below. */
   min-height: 0;
   min-width: 0;
-  overflow-y: hidden;
+  overflow-y: clip;
   transition: margin 220ms ease, padding 220ms ease, border-width 220ms ease;
 }
 /* When folded, zero the inner block's vertical margin/padding/border
@@ -245,6 +247,32 @@ p {
 .prose-grid-table tbody,
 .prose-grid-table tr {
   display: contents;
+}
+
+/* The header row stays in sight while a long table is read
+   (composables/useStickyTables.ts):
+   - a table wider than the column scrolls both ways in its own box, at
+     most most of a screen tall, its header stuck to the box's top;
+   - a table that fits (.fits) has no box of its own to scroll, and its
+     header sticks under the page's header as the page scrolls — or to
+     the top of whatever scrolls it, the editor's preview pane
+     (--prose-sticky-top). */
+.prose-table-wrap {
+  overflow: auto;
+  max-height: min(80vh, 48rem);
+  overscroll-behavior-x: contain;
+}
+.prose-table-wrap.fits {
+  overflow: visible;
+  max-height: none;
+}
+.prose-grid-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.prose-table-wrap.fits .prose-grid-table th {
+  top: var(--prose-sticky-top, var(--app-header));
 }
 .prose-grid-table > tbody > tr:nth-child(even) > * {
   background: rgb(100 116 139 / 0.06);     /* slate-500 / 6%  — light */
