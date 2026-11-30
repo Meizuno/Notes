@@ -65,6 +65,16 @@ class NoteRepository(Protocol):
     async def soft_delete(self, viewer: str, key: str) -> bool:
         """Marks it deleted within the viewer's scope; whether anything was."""
 
+    async def tag_counts(self, viewer: str | None) -> list[tuple[str, int]]:
+        """Every tag on a visible note, with how many carry it, most first."""
+
+    async def related(
+        self, viewer: str | None, key: str, language: str | None = None, limit: int = 5
+    ) -> list[NoteSummary] | None:
+        """Visible notes sharing a tag with this one, the most tags in common
+        first; titled in `language` where they have a version in it. None
+        when the note itself is out of reach (read as by its URL)."""
+
     async def save_translation(
         self, viewer: str, key: str, draft: TranslationDraft
     ) -> Note | None:

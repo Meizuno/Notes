@@ -115,6 +115,8 @@ def note_head(note: Note, origin: str) -> str:
             f'<meta property="og:description" content="{_attr(note.description)}">'
         )
     tags.append('<meta property="og:type" content="article">')
+    for tag in note.tags:
+        tags.append(f'<meta property="article:tag" content="{_attr(tag)}">')
     if canonical:
         tags.append(f'<meta property="og:url" content="{_attr(canonical)}">')
     indexable = note.visibility is Visibility.PUBLIC

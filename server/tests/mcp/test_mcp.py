@@ -12,6 +12,7 @@ from notes.vault.use_cases.create_note import CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteUseCase
 from notes.vault.use_cases.list_notes import ListNotesUseCase
 from notes.vault.use_cases.read_note import ReadNoteUseCase
+from notes.vault.use_cases.tags import ListTagsUseCase
 from notes.vault.use_cases.translate_note import (
     DeleteTranslationUseCase,
     SaveTranslationUseCase,
@@ -31,10 +32,12 @@ NUXT_DESCRIPTIONS = {
         "word; a term with punctuation in it (user_id, node.js) is matched as "
         "written too. If no note has the words, they are looked for inside other "
         'words as well ("netes" finds "Kubernetes"). Notes with the words in the '
-        "title come first, then the most recently updated. Optional `folder` is a "
-        'slash-separated prefix that also includes nested folders (e.g. "Programming" '
-        'matches notes in "Programming/Rust"). Returns items (id, title, folder, '
-        "hasContent, updatedAt, visibility, and snippet: up to three excerpts "
+        "title come first, then the most recently updated. In `query`, #tag keeps "
+        "the notes carrying that tag and status:draft (or ready, archived) those in "
+        "that status. Optional `folder` is a slash-separated prefix that also "
+        'includes nested folders (e.g. "Programming" matches notes in '
+        '"Programming/Rust"). Returns items (id, title, folder, hasContent, '
+        "updatedAt, visibility, tags, status, and snippet: up to three excerpts "
         "around the query's matches, or the beginning of the note), total count, "
         "and hasMore flag. Use get_note for full content. Default limit is 20."
     ),
@@ -53,8 +56,9 @@ NUXT_DESCRIPTIONS = {
         "500 chars). `folder` is a slash-separated path that nests folders "
         'implicitly (e.g. "Programming/Rust"); omit for a root-level note. '
         "`visibility` defaults to PROTECTED. `language` is the language it is "
-        "written in (en, uk or cs), guessed from the text when omitted. Returns the "
-        "new note's id and metadata."
+        "written in (en, uk or cs), guessed from the text when omitted. `tags` say "
+        "what it is about across folders; `status` is draft, ready or archived. "
+        "Returns the new note's id and metadata."
     ),
     "update_note": (
         "Update a note by id. Any provided field is set; omitted fields are left "
@@ -62,7 +66,8 @@ NUXT_DESCRIPTIONS = {
         "fields. Returns the updated note. Errors if the id is not found, "
         "soft-deleted, or refers to a PRIVATE note owned by another user. Edits the "
         "note as written; a version in another language is written with "
-        "set_translation. `language` corrects the language the note is written in."
+        "set_translation. `language` corrects the language the note is written in. "
+        "`tags` replaces the note's tags; `status: null` clears its status."
     ),
     "delete_note": (
         "Soft-delete a note by id. The row stays in the database with "
@@ -70,7 +75,11 @@ NUXT_DESCRIPTIONS = {
         "recovered manually if needed. Errors if the id is not found, already "
         "deleted, or refers to a PRIVATE note owned by another user."
     ),
-    # Not the Nuxt app's: notes in more than one language came after it.
+    # Not the Nuxt app's: tags and notes in more than one language came after it.
+    "list_tags": (
+        "Every tag on a note you can read, with how many notes carry it, most used "
+        'first. Find a tag\'s notes with list_notes and query "#tag".'
+    ),
     "set_translation": (
         "Write a note's version in another language — new, or replacing the one "
         "there is. `title` is required; `content` is the markdown in that "
@@ -98,6 +107,7 @@ def _vault(notes: FakeNoteRepository) -> VaultTools:
         delete_note=DeleteNoteUseCase(notes),
         save_translation=SaveTranslationUseCase(notes),
         delete_translation=DeleteTranslationUseCase(notes),
+        list_tags=ListTagsUseCase(notes),
     )
 
 
@@ -130,6 +140,8 @@ class TestTheToolsThemselves:
             "snippet",
             "updatedAt",
             "languages",
+            "tags",
+            "status",
         ]
         assert (item["visibility"], item["hasContent"], item["snippet"]) == (
             "PROTECTED",
@@ -169,6 +181,8 @@ class TestTheToolsThemselves:
             "created_at",
             "updated_at",
             "language",
+            "tags",
+            "status",
         ]
         assert (created["title"], created["folder"], created["visibility"]) == (
             "Hi",
@@ -326,6 +340,8 @@ class TestOverHttp:
             "language",
             "original_language",
             "languages",
+            "tags",
+            "status",
         ]
         theirs, result = await _tool(
             client, "get_note", {"id": "alice-secret"}, **bearer
@@ -375,6 +391,28 @@ class TestOverHttp:
         assert gone == {"deleted": "uk"}
         listed, _ = await _tool(client, "list_notes", {})
         assert listed["items"][0]["languages"] == ["en"]
+
+    async def test_an_agent_tags_and_finds_by_tag(self, client):
+        await sign_in(client, "dev@example.com")
+        created, _ = await _tool(
+            client,
+            "create_note",
+            {"title": "Sagas", "tags": ["#DDD", "messaging"], "status": "draft"},
+        )
+        assert (created["tags"], created["status"]) == (["ddd", "messaging"], "draft")
+        await _tool(client, "create_note", {"title": "Plain"})
+
+        listed, _ = await _tool(client, "list_notes", {"query": "#ddd"})
+        assert [item["title"] for item in listed["items"]] == ["Sagas"]
+        tags, _ = await _tool(client, "list_tags", {})
+        assert tags == {
+            "tags": [{"tag": "ddd", "notes": 1}, {"tag": "messaging", "notes": 1}]
+        }
+
+        refused, _ = await _tool(
+            client, "update_note", {"id": created["id"], "tags": ["no good!"]}
+        )
+        assert "is not a tag" in refused["error"]
 
     async def test_a_refused_call_is_an_error_result(self, client):
         await sign_in(client, "dev@example.com")

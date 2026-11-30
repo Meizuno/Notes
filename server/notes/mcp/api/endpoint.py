@@ -19,6 +19,7 @@ from notes.vault.use_cases.create_note import CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteUseCase
 from notes.vault.use_cases.list_notes import ListNotesUseCase
 from notes.vault.use_cases.read_note import ReadNoteUseCase
+from notes.vault.use_cases.tags import ListTagsUseCase
 from notes.vault.use_cases.translate_note import (
     DeleteTranslationUseCase,
     SaveTranslationUseCase,
@@ -44,6 +45,7 @@ def vault_opener(pool: asyncpg.Pool) -> OpenVault:
                 delete_note=DeleteNoteUseCase(notes),
                 save_translation=SaveTranslationUseCase(notes),
                 delete_translation=DeleteTranslationUseCase(notes),
+                list_tags=ListTagsUseCase(notes),
             )
 
     return open_vault

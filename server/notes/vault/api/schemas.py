@@ -27,6 +27,8 @@ from notes.vault.models import UNSET, Note, NoteSummary, Unset, Visibility
 VisibilityName = Literal["PRIVATE", "PROTECTED", "PUBLIC"]
 # models.LANGUAGES, spelled for the validator (a test holds the two equal).
 LanguageName = Literal["en", "uk", "cs"]
+# models.STATUSES, spelled for the validator (a test holds the two equal).
+StatusName = Literal["draft", "ready", "archived"]
 
 
 def _title(value: str) -> str:
@@ -61,6 +63,9 @@ class NoteCreate(BaseModel):
     visibility: VisibilityName = "PROTECTED"
     # The language it is written in; guessed from the text when absent.
     language: LanguageName | None = None
+    # Cleaned by the use case (models.tags_from): "#DDD" is the tag ddd.
+    tags: list[StrictStr] = []
+    status: StatusName | None = None
     # "Anyone with the link can read". Forced true for PUBLIC downstream,
     # whatever is sent here.
     is_shared: StrictBool = False
@@ -84,9 +89,18 @@ class NoteUpdate(BaseModel):
     is_shared: StrictBool | None = None
     # The original's language; a translation has its own route.
     language: LanguageName | None = None
+    tags: list[StrictStr] | None = None
+    # null clears it: a note may stand nowhere in particular.
+    status: StatusName | None = None
 
     @field_validator(
-        "title", "content", "visibility", "is_shared", "language", mode="before"
+        "title",
+        "content",
+        "visibility",
+        "is_shared",
+        "language",
+        "tags",
+        mode="before",
     )
     @classmethod
     def _not_null(cls, value: Any) -> Any:
@@ -160,6 +174,8 @@ class NoteResponse(BaseModel):
     language: str
     original_language: str
     languages: list[str]
+    tags: list[str]
+    status: str | None
 
     @classmethod
     def from_domain(cls, note: Note) -> "NoteResponse":
@@ -177,6 +193,8 @@ class NoteResponse(BaseModel):
             language=note.language,
             original_language=note.original_language,
             languages=list(note.languages),
+            tags=list(note.tags),
+            status=note.status,
         )
 
 

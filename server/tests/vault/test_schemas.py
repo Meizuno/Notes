@@ -10,9 +10,10 @@ from notes.vault.api.schemas import (
     ListNotesQuery,
     NoteCreate,
     NoteUpdate,
+    StatusName,
     VisibilityName,
 )
-from notes.vault.models import LANGUAGES, UNSET
+from notes.vault.models import LANGUAGES, STATUSES, UNSET
 
 
 class TestCreateNoteSchema:
@@ -118,3 +119,7 @@ class TestVisibilitySchema:
 
 def test_the_wire_names_the_languages_a_note_can_be_in():
     assert get_args(LanguageName) == LANGUAGES
+
+
+def test_the_wire_names_the_statuses_a_note_can_be_in():
+    assert get_args(StatusName) == STATUSES

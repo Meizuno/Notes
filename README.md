@@ -10,6 +10,10 @@ read, create, edit and delete notes.
 
 - **`PRIVATE` notes** are visible and editable only to whoever wrote them.
 - **Folders** are implicit: notes carry slash-separated paths.
+- **Tags and a status** cut across folders: `#ddd`, `#messaging`, and draft,
+  ready or archived. The sidebar lists the tags; `#ddd` or `status:draft` in
+  the search box filters by them, and a note shows the others that share its
+  tags.
 - **Browsing** is a force-directed graph or a folder tree, and **search**
   across titles and text from the sidebar (`/`).
 - **Writing** is Markdown, with a formatting toolbar and a live preview beside

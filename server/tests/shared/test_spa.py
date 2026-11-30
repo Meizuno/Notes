@@ -383,3 +383,14 @@ class TestAVersionOfANote:
     async def test_a_note_in_one_language_names_no_alternates(self, spa, pool):
         await add_note(pool, slug="solo", visibility="PUBLIC")
         assert "hreflang" not in _head((await spa.get("/solo")).text)
+
+
+class TestTagsInTheHead:
+    async def test_each_tag_is_an_article_tag(self, spa, pool):
+        await add_note(pool, slug="tagged", visibility="PUBLIC")
+        await pool.execute(
+            "UPDATE notes SET tags = '{ddd,messaging}' WHERE slug = 'tagged'"
+        )
+        head = _head((await spa.get("/tagged")).text)
+        assert '<meta property="article:tag" content="ddd">' in head
+        assert '<meta property="article:tag" content="messaging">' in head

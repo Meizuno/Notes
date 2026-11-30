@@ -29,12 +29,18 @@ from pydantic import (
 )
 
 from notes.shared.text import iso
-from notes.vault.exceptions import LanguageTaken, NoteNotFound, TitleRequired
+from notes.vault.exceptions import (
+    InvalidNote,
+    LanguageTaken,
+    NoteNotFound,
+    TitleRequired,
+)
 from notes.vault.models import UNSET, Criteria, Visibility, make_excerpts
 from notes.vault.use_cases.create_note import CreateNoteCommand, CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteCommand, DeleteNoteUseCase
 from notes.vault.use_cases.list_notes import ListNotesCommand, ListNotesUseCase
 from notes.vault.use_cases.read_note import ReadNoteCommand, ReadNoteUseCase
+from notes.vault.use_cases.tags import ListTagsCommand, ListTagsUseCase
 from notes.vault.use_cases.translate_note import (
     DeleteTranslationCommand,
     DeleteTranslationUseCase,
@@ -55,6 +61,15 @@ _VISIBILITY = {
 }
 _NOTE_ID = {"type": "string", "description": "(required) Note UUID."}
 _LANGUAGE = {"type": "string", "enum": ["en", "uk", "cs"]}
+_TAGS = {
+    "type": "array",
+    "items": {"type": "string"},
+    "description": (
+        'Tags, e.g. ["ddd", "messaging"]: lower-cased, a leading # dropped, '
+        "at most 20."
+    ),
+}
+_STATUS = {"type": "string", "enum": ["draft", "ready", "archived"]}
 
 
 def _object(
@@ -87,10 +102,13 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
             "is matched as written too. If no note has the words, they are "
             'looked for inside other words as well ("netes" finds "Kubernetes"). '
             "Notes with the words in the title come first, then the most "
-            "recently updated. Optional `folder` is a slash-separated prefix "
+            "recently updated. In `query`, #tag keeps the notes carrying that tag "
+            "and status:draft (or ready, archived) those in that status. Optional "
+            "`folder` is a slash-separated prefix "
             'that also includes nested folders (e.g. "Programming" matches notes '
             'in "Programming/Rust"). Returns items (id, title, folder, '
-            "hasContent, updatedAt, visibility, and snippet: up to three "
+            "hasContent, updatedAt, visibility, tags, status, and snippet: up to "
+            "three "
             "excerpts around the query's matches, or the beginning of the note), "
             "total count, and hasMore flag. Use get_note for full content. "
             "Default limit is 20."
@@ -154,8 +172,9 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
             "(max 500 chars). `folder` is a slash-separated path that nests folders "
             'implicitly (e.g. "Programming/Rust"); omit for a root-level note. '
             "`visibility` defaults to PROTECTED. `language` is the language it is "
-            "written in (en, uk or cs), guessed from the text when omitted. Returns "
-            "the new note's id and metadata."
+            "written in (en, uk or cs), guessed from the text when omitted. `tags` "
+            "say what it is about across folders; `status` is draft, ready or "
+            "archived. Returns the new note's id and metadata."
         ),
         input_schema=_object(
             {
@@ -182,6 +201,8 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                 },
                 "visibility": _VISIBILITY,
                 "language": {**_LANGUAGE, "description": "Language it is written in."},
+                "tags": _TAGS,
+                "status": _STATUS,
             },
             ["title"],
         ),
@@ -195,7 +216,8 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
             "found, soft-deleted, or refers to a PRIVATE note owned by another user. "
             "Edits the note as written; a version in another language is written "
             "with set_translation. `language` corrects the language the note is "
-            "written in."
+            "written in. `tags` replaces the note's tags; `status: null` clears "
+            "its status."
         ),
         input_schema=_object(
             {
@@ -222,6 +244,8 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                     **_LANGUAGE,
                     "description": "The language the note is written in.",
                 },
+                "tags": _TAGS,
+                "status": {"anyOf": [_STATUS, {"type": "null"}]},
             },
             ["id"],
         ),
@@ -235,6 +259,14 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
             "deleted, or refers to a PRIVATE note owned by another user."
         ),
         input_schema=_object({"id": _NOTE_ID}, ["id"]),
+    ),
+    ToolSpec(
+        name="list_tags",
+        description=(
+            "Every tag on a note you can read, with how many notes carry it, most "
+            "used first. Find a tag's notes with list_notes and query \"#tag\"."
+        ),
+        input_schema=_object({}),
     ),
     ToolSpec(
         name="set_translation",
@@ -291,6 +323,7 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
 
 VisibilityName = Literal["PRIVATE", "PROTECTED", "PUBLIC"]
 LanguageName = Literal["en", "uk", "cs"]
+StatusName = Literal["draft", "ready", "archived"]
 
 
 class _Arguments(BaseModel):
@@ -321,6 +354,10 @@ class ListNotesArguments(_Arguments):
     offset: StrictInt | None = None
 
 
+class _Empty(_Arguments):
+    """A tool that takes nothing."""
+
+
 class NoteIdArguments(_Arguments):
     id: StrictStr
 
@@ -349,10 +386,12 @@ class CreateNoteArguments(_Arguments):
     folder: StrictStr | None = None
     visibility: VisibilityName | None = None
     language: LanguageName | None = None
+    tags: list[StrictStr] | None = None
+    status: StatusName | None = None
 
 
 class UpdateNoteArguments(_Arguments):
-    NULLABLE: ClassVar[frozenset[str]] = frozenset({"description", "folder"})
+    NULLABLE: ClassVar[frozenset[str]] = frozenset({"description", "folder", "status"})
 
     id: StrictStr
     title: StrictStr | None = Field(default=None, min_length=1)
@@ -361,6 +400,8 @@ class UpdateNoteArguments(_Arguments):
     folder: StrictStr | None = None
     visibility: VisibilityName | None = None
     language: LanguageName | None = None
+    tags: list[StrictStr] | None = None
+    status: StatusName | None = None
 
     def given(self, name: str) -> Any:
         return getattr(self, name) if name in self.model_fields_set else UNSET
@@ -380,6 +421,7 @@ class VaultTools:
     delete_note: DeleteNoteUseCase
     save_translation: SaveTranslationUseCase
     delete_translation: DeleteTranslationUseCase
+    list_tags: ListTagsUseCase
 
 
 class ToolCallRefused(Exception):
@@ -418,6 +460,10 @@ async def call_tool(
             return await _delete_note(
                 NoteIdArguments.model_validate(given), user_id, vault
             )
+        if name == "list_tags":
+            _Empty.model_validate(given)
+            counts = await vault.list_tags.execute(ListTagsCommand(user_id))
+            return {"tags": [{"tag": tag, "notes": notes} for tag, notes in counts]}
         if name == "set_translation":
             return await _set_translation(
                 TranslationArguments.model_validate(given), user_id, vault
@@ -465,6 +511,8 @@ async def _list_notes(args: ListNotesArguments, user_id: str, vault: VaultTools)
                 "snippet": make_excerpts(note.content, args.query),
                 "updatedAt": iso(note.updated_at),
                 "languages": list(note.languages),
+                "tags": list(note.tags),
+                "status": note.status,
             }
             for note in page.items
         ],
@@ -494,6 +542,8 @@ async def _get_note(args: GetNoteArguments, user_id: str, vault: VaultTools) -> 
         "language": note.language,
         "original_language": note.original_language,
         "languages": list(note.languages),
+        "tags": list(note.tags),
+        "status": note.status,
     }
 
 
@@ -510,10 +560,14 @@ async def _create_note(
                 description=args.description,
                 visibility=Visibility(args.visibility or "PROTECTED"),
                 language=args.language,
+                tags=tuple(args.tags or ()),
+                status=args.status,
             )
         )
     except TitleRequired:
         return TITLE_REQUIRED
+    except InvalidNote as invalid:
+        return {"error": invalid.message}
     return {
         "id": note.id,
         "title": note.title,
@@ -523,6 +577,8 @@ async def _create_note(
         "created_at": iso(note.created_at),
         "updated_at": iso(note.updated_at),
         "language": note.language,
+        "tags": list(note.tags),
+        "status": note.status,
     }
 
 
@@ -541,6 +597,8 @@ async def _update_note(
                 description=args.given("description"),
                 visibility=UNSET if visibility is UNSET else Visibility(visibility),
                 language=args.given("language"),
+                tags=tags if (tags := args.given("tags")) is UNSET else tuple(tags),
+                status=args.given("status"),
             )
         )
     except NoteNotFound:
@@ -549,6 +607,8 @@ async def _update_note(
         return TITLE_REQUIRED
     except LanguageTaken as taken:
         return {"error": taken.message}
+    except InvalidNote as invalid:
+        return {"error": invalid.message}
     return {
         "id": note.id,
         "title": note.title,

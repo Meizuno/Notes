@@ -28,6 +28,7 @@ from notes.vault.models import (
     TranslationDraft,
     Visibility,
     parse_search,
+    search_filters,
 )
 
 _UUID = re.compile(
@@ -198,6 +199,12 @@ class FakeNoteRepository:
         rows = [r for r in self.rows if self._visible(r, viewer)]
         if criteria.folder:
             rows = [r for r in rows if self._in_folder(r.note, criteria.folder)]
+        asked_tags, asked_status = search_filters(criteria.search)
+        wanted = {*criteria.tags, *asked_tags}
+        rows = [r for r in rows if wanted <= set(r.note.tags)]
+        status = criteria.status or asked_status
+        if status:
+            rows = [r for r in rows if r.note.status == status]
         terms = parse_search(criteria.search)
         if terms:
             # The SQL's rule: any one version with the words, each as the start
@@ -229,6 +236,8 @@ class FakeNoteRepository:
                 visibility=n.visibility,
                 updated_at=n.updated_at,
                 languages=n.languages,
+                tags=n.tags,
+                status=n.status,
             )
             for n in window
         ]
@@ -293,6 +302,8 @@ class FakeNoteRepository:
             language=draft.language,
             original_language=draft.language,
             languages=(draft.language,),
+            tags=draft.tags,
+            status=draft.status,
         )
         self.rows.append(StoredNote(note, owner))
         return note
@@ -304,6 +315,8 @@ class FakeNoteRepository:
         for row in self.rows:
             if self._matches(row, key) and self._visible(row, viewer):
                 fields: dict[str, Any] = dict(changes.written())
+                if "tags" in fields:
+                    fields["tags"] = tuple(fields["tags"])
                 if "language" in fields:
                     if fields["language"] in row.translations:
                         raise LanguageTaken("has a version in that language")
@@ -331,6 +344,42 @@ class FakeNoteRepository:
                 )
                 return row.version(draft.language)
         return None
+
+    async def tag_counts(self, viewer: str | None) -> list[tuple[str, int]]:
+        counts: dict[str, int] = {}
+        for row in self.rows:
+            if self._visible(row, viewer):
+                for tag in row.note.tags:
+                    counts[tag] = counts.get(tag, 0) + 1
+        return sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+
+    async def related(
+        self, viewer: str | None, key: str, language: str | None = None, limit: int = 5
+    ) -> list[NoteSummary] | None:
+        note = await self.find(viewer, key, by_link=True)
+        if note is None:
+            return None
+        mine = set(note.tags)
+        found = [
+            r.version(language)
+            for r in self.rows
+            if self._visible(r, viewer)
+            and r.note.id != note.id
+            and mine & set(r.note.tags)
+        ]
+        found.sort(key=lambda n: n.updated_at, reverse=True)
+        found.sort(key=lambda n: len(mine & set(n.tags)), reverse=True)
+        return [
+            NoteSummary(
+                id=n.id,
+                slug=n.slug,
+                title=n.title,
+                folder=n.folder,
+                created_at=n.created_at,
+                updated_at=n.updated_at,
+            )
+            for n in found[:limit]
+        ]
 
     async def delete_translation(self, viewer: str, key: str, language: str) -> bool:
         for row in self.rows:

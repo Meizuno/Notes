@@ -7,6 +7,8 @@ from notes.vault.exceptions import InvalidNote, LanguageNotSupported, TitleRequi
 from notes.vault.models import (
     LANGUAGES,
     SEARCH_TERMS_MAX,
+    STATUSES,
+    TAGS_MAX,
     UNSET,
     NoteChanges,
     Term,
@@ -18,6 +20,10 @@ from notes.vault.models import (
     make_excerpts,
     make_snippet,
     parse_search,
+    search_filters,
+    status_of,
+    tag_of,
+    tags_from,
     translation_from,
 )
 
@@ -216,3 +222,47 @@ class TestLanguages:
         assert (draft.title, draft.description) == ("Привіт", None)
         with pytest.raises(TitleRequired):
             translation_from(language="uk", title="  ")
+
+
+class TestTags:
+    def test_one_tag_however_it_is_typed(self):
+        assert {tag_of(t) for t in ("#DDD", "ddd", " Ddd ")} == {"ddd"}
+        assert tag_of("Domain Driven") == "domain-driven"
+        assert tag_of("архітектура") == "архітектура"
+
+    def test_the_punctuation_names_need(self):
+        for tag in ("c++", "node.js", "ddd/aggregates", "web_dev"):
+            assert tag_of(tag) == tag
+
+    def test_what_is_no_tag(self):
+        for raw in ("", "#", "-x", "a!b", "x" * 41):
+            with pytest.raises(InvalidNote):
+                tag_of(raw)
+
+    def test_each_once_in_order_and_a_ceiling(self):
+        assert tags_from(["#B", "a", "b"]) == ("b", "a")
+        with pytest.raises(InvalidNote, match="at most"):
+            tags_from([f"t{n}" for n in range(TAGS_MAX + 1)])
+
+    def test_a_status_or_none(self):
+        assert STATUSES == ("draft", "ready", "archived")
+        assert status_of("ready") == "ready"
+        assert status_of(None) is None
+        with pytest.raises(InvalidNote):
+            status_of("done")
+
+
+class TestSearchFilters:
+    def test_tags_and_a_status_are_taken_out_of_the_words(self):
+        assert search_filters("#DDD messaging status:Draft #ddd") == (("ddd",), "draft")
+        assert parse_search("#ddd messaging status:draft") == (
+            Term("messaging", exact=False),
+        )
+
+    def test_what_is_not_a_valid_filter_stays_a_word(self):
+        assert search_filters("status:done # #! words") == ((), None)
+        assert [t.text for t in parse_search("status:done")] == ["status:done"]
+
+    def test_a_quoted_hash_is_text(self):
+        assert search_filters('"#include"') == ((), None)
+        assert parse_search('"#include"') == (Term("#include", exact=True),)

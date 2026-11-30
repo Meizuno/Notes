@@ -13,6 +13,7 @@ from notes.vault.use_cases.list_pages import ListPagesUseCase
 from notes.vault.use_cases.read_graph import ReadGraphUseCase
 from notes.vault.use_cases.read_note import ReadNoteUseCase
 from notes.vault.use_cases.read_tree import ReadTreeUseCase
+from notes.vault.use_cases.tags import ListTagsUseCase, ReadRelatedUseCase
 from notes.vault.use_cases.translate_note import (
     DeleteTranslationUseCase,
     SaveTranslationUseCase,
@@ -106,3 +107,15 @@ async def get_delete_translation_use_case(
     notes: NoteRepository = Depends(get_note_repo),
 ) -> DeleteTranslationUseCase:
     return DeleteTranslationUseCase(notes)
+
+
+async def get_list_tags_use_case(
+    notes: NoteRepository = Depends(get_note_repo),
+) -> ListTagsUseCase:
+    return ListTagsUseCase(notes)
+
+
+async def get_read_related_use_case(
+    notes: NoteRepository = Depends(get_note_repo),
+) -> ReadRelatedUseCase:
+    return ReadRelatedUseCase(notes)

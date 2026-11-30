@@ -148,6 +148,21 @@ prompts) is by words, for an agent that sends a few keywords:
 `FakeNoteRepository` in `tests/fakes.py` carries the same rule in Python, so a
 use-case test cannot pass against behaviour production does not have.
 
+### Tags and status
+
+`notes.tags` (text[], GIN) and `notes.status` (draft, ready, archived or
+null), migration 000005; the note's, whatever version is read.
+
+- A tag is kept as `models.tag_of` leaves it: no #, lower-cased, inner spaces
+  as - ("#Domain Driven" is `domain-driven`), letters of any language, digits
+  and - _ / . +. At most 20 a note.
+- A search's `#tag` and `status:draft` words are filters, not words
+  (`models.search_filters`); a quoted "#include" is text. Tags are ANDed.
+- `GET /api/tags` counts tags over what the viewer may see;
+  `GET /api/notes/{key}/related` lists visible notes sharing a tag, the most
+  in common first. MCP: tags and status on create/update/get/list, and
+  `list_tags`.
+
 ### Languages
 
 A note is written in one language (`notes.language`: en, uk or cs — the

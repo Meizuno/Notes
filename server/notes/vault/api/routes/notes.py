@@ -14,6 +14,7 @@ from notes.vault.api.dependencies import (
     get_language,
     get_list_notes_use_case,
     get_read_note_use_case,
+    get_read_related_use_case,
     get_read_tree_use_case,
     get_save_translation_use_case,
     get_update_note_use_case,
@@ -29,12 +30,13 @@ from notes.vault.api.schemas import (
     tree_json,
     visibility_of,
 )
-from notes.vault.models import Criteria, NotePage, Visibility, make_snippet
+from notes.vault.models import UNSET, Criteria, NotePage, Visibility, make_snippet
 from notes.vault.use_cases.create_note import CreateNoteCommand, CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteCommand, DeleteNoteUseCase
 from notes.vault.use_cases.list_notes import ListNotesCommand, ListNotesUseCase
 from notes.vault.use_cases.read_note import ReadNoteCommand, ReadNoteUseCase
 from notes.vault.use_cases.read_tree import ReadTreeCommand, ReadTreeUseCase
+from notes.vault.use_cases.tags import ReadRelatedCommand, ReadRelatedUseCase
 from notes.vault.use_cases.translate_note import (
     DeleteTranslationCommand,
     DeleteTranslationUseCase,
@@ -104,6 +106,8 @@ async def _ndjson(page: NotePage, *, offset: int, search: str) -> AsyncIterator[
             "folder": note.folder,
             "updated_at": iso(note.updated_at),
             "snippet": make_snippet(note.content, search),
+            "tags": list(note.tags),
+            "status": note.status,
         }
         yield orjson.dumps({"item": item}) + b"\n"
 
@@ -126,6 +130,8 @@ async def create_note(
             visibility=Visibility(body.visibility),
             is_shared=body.is_shared,
             language=body.language,
+            tags=tuple(body.tags),
+            status=body.status,
         )
     )
     return NoteResponse.from_domain(note)
@@ -179,9 +185,24 @@ async def update_note(
             visibility=visibility_of(body.given("visibility")),
             is_shared=body.given("is_shared"),
             language=body.given("language"),
+            tags=tags if (tags := body.given("tags")) is UNSET else tuple(tags),
+            status=body.given("status"),
         )
     )
     return NoteResponse.from_domain(note)
+
+
+@router.get("/{key}/related")
+async def read_related(
+    key: str,
+    viewer: str | None = Depends(get_viewer),
+    language: str | None = Depends(get_language),
+    related: ReadRelatedUseCase = Depends(get_read_related_use_case),
+) -> Response:
+    """Notes sharing a tag with this one, the most in common first:
+    {id, slug, title, folder, created_at}, as the tree has them."""
+    notes = await related.execute(ReadRelatedCommand(viewer, key, language))
+    return Response(tree_json(notes), media_type="application/json")
 
 
 @router.put("/{key}/translations/{language}")
