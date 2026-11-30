@@ -24,6 +24,7 @@ import orjson
 from mcp.server.context import ServerRequestContext
 from mcp.server.lowlevel.server import Server
 
+from notes.mcp.guide import INSTRUCTIONS
 from notes.mcp.tools import TOOL_SPECS, ToolCallRefused, VaultTools, call_tool
 from notes.shared.adapters import get_logger
 from notes.shared.exceptions import NotesError
@@ -99,8 +100,10 @@ def build_server(open_vault: OpenVault, observe: ObserveTool) -> Server[Any]:
         except Exception as crashed:
             logger.exception("mcp_tool_failed", tool=params.name, error=str(crashed))
             return _text("Internal error", error=True), "failed"
-        # JSON.stringify's spelling: compact, non-ASCII as it is.
-        return _text(orjson.dumps(payload).decode()), "ok"
+        # Text as it is (the writing guide, markdown a model reads); anything
+        # else as JSON.stringify spelled it: compact, non-ASCII as it is.
+        text = payload if isinstance(payload, str) else orjson.dumps(payload).decode()
+        return _text(text), "ok"
 
     async def run_tool(
         ctx: ServerRequestContext[Any, Any], params: types.CallToolRequestParams
@@ -117,6 +120,9 @@ def build_server(open_vault: OpenVault, observe: ObserveTool) -> Server[Any]:
     return Server(
         SERVER_NAME,
         version=SERVER_VERSION,
+        # For a client that gives its model the server's instructions; the
+        # same pointer is in the tools themselves for one that does not.
+        instructions=INSTRUCTIONS,
         on_list_tools=list_tools,
         on_call_tool=run_tool,
     )

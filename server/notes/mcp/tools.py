@@ -28,6 +28,7 @@ from pydantic import (
     model_validator,
 )
 
+from notes.mcp.guide import WRITING_GUIDE
 from notes.shared.text import iso
 from notes.vault.exceptions import (
     InvalidNote,
@@ -189,7 +190,11 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                 },
                 "content": {
                     "type": "string",
-                    "description": "Markdown body. Omit for an empty note.",
+                    "description": (
+                        "Markdown body: CommonMark + GFM, plus ```chart blocks, "
+                        "links to other notes as [text](/slug) and folding "
+                        "headings — see writing_guide. Omit for an empty note."
+                    ),
                 },
                 "description": {
                     "type": "string",
@@ -233,7 +238,10 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                 },
                 "content": {
                     "type": "string",
-                    "description": "New markdown body (replaces existing content).",
+                    "description": (
+                        "New markdown body (replaces existing content); see "
+                        "writing_guide for charts, links and folds."
+                    ),
                 },
                 "description": {
                     "anyOf": [{"type": "string", "maxLength": 500}, {"type": "null"}],
@@ -295,7 +303,9 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                 },
                 "content": {
                     "type": "string",
-                    "description": "Markdown body in that language.",
+                    "description": (
+                        "Markdown body in that language; see writing_guide."
+                    ),
                 },
                 "description": {
                     "type": "string",
@@ -334,6 +344,17 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
             "get_note to read one of them in full."
         ),
         input_schema=_object({"id": _NOTE_ID}, ["id"]),
+    ),
+    ToolSpec(
+        name="writing_guide",
+        description=(
+            "How to write a note's content in this vault: the Markdown it "
+            "draws, chart blocks (line, bar, area, pie, scatter from CSV), "
+            "links between notes that become backlinks, folding headings, "
+            "tasks, the HTML allowed, and what tags, status and language are "
+            "for. Read it before writing anything beyond plain text."
+        ),
+        input_schema=_object({}),
     ),
 )
 
@@ -480,6 +501,9 @@ async def call_tool(
             return await _delete_note(
                 NoteIdArguments.model_validate(given), user_id, vault
             )
+        if name == "writing_guide":
+            _Empty.model_validate(given)
+            return WRITING_GUIDE
         if name == "list_tags":
             _Empty.model_validate(given)
             counts = await vault.list_tags.execute(ListTagsCommand(user_id))
