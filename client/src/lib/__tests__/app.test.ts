@@ -6,7 +6,7 @@ import ui from "@nuxt/ui/vue-plugin";
 import App from "../../App.vue";
 import router from "../../router";
 import { loadUser } from "../../composables/useAuth";
-import type { Graph, Note, TreeNote } from "../types";
+import type { Backlink, Graph, Note, TreeNote } from "../types";
 
 // The whole app, mounted in jsdom against a fake server: what main.ts does,
 // then a walk through the pages. Not a browser — layout and the graph's
@@ -39,6 +39,35 @@ const NOTE: Note = {
   language: "en",
   original_language: "en",
   languages: ["en"],
+  tags: [],
+  status: null,
+};
+
+// Long enough for "On this page": its title as the first heading, three
+// sections, the second folded with two under it.
+const LONG = {
+  ...NOTE,
+  slug: "long",
+  title: "Long",
+  content: [
+    "# Long",
+    "",
+    "## Setup",
+    "",
+    "Text.",
+    "",
+    "## Details <!-- collapsed -->",
+    "",
+    "### Install",
+    "",
+    "```md",
+    "## not a heading",
+    "```",
+    "",
+    "### Configure",
+    "",
+    "## Usage",
+  ].join("\n"),
 };
 
 const TREE: TreeNote[] = [
@@ -54,6 +83,18 @@ const GRAPH: Graph = {
   edges: [{ source: NOTE.id, target: "folder:Programming" }],
 };
 
+// The notes that link to the first one; the others have none (a 404 here).
+const BACKLINKS: Backlink[] = [
+  {
+    id: "n2",
+    slug: "second-note",
+    title: "Second note",
+    folder: "Reading",
+    context: "Start with the first note, then this one.",
+    link: [11, 25],
+  },
+];
+
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -64,6 +105,10 @@ const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
   if (url === "/api/notes/tree") return json(200, TREE);
   if (url === "/api/graph") return json(200, GRAPH);
   if (url === `/api/notes/${NOTE.slug}` && method === "GET") return json(200, NOTE);
+  if (url === "/api/notes/long" && method === "GET") return json(200, LONG);
+  // The editor reads the version it opens by name.
+  if (url === `/api/notes/${NOTE.slug}?lang=en` && method === "GET") return json(200, NOTE);
+  if (url === `/api/notes/${NOTE.slug}/backlinks`) return json(200, BACKLINKS);
   if (url === "/api/notes/titled" && method === "GET") {
     return json(200, { ...NOTE, slug: "titled", title: "Titled", content: "# Titled\n\nBody text.\n\n## Part" });
   }
@@ -170,6 +215,29 @@ describe("the app", () => {
     expect(box.disabled).toBe(false);
   });
 
+  it("lists the notes that link to it under the note, but not while editing", async () => {
+    const card = () => root.querySelector<HTMLElement>('main section[aria-labelledby="kb-backlinks"]');
+    expect(card()?.querySelector("h2")?.textContent).toContain("Linked from");
+    expect(card()?.querySelector("h2")?.textContent).toContain("1 note");
+    const link = card()!.querySelector<HTMLAnchorElement>("li a")!;
+    expect(link.textContent?.trim()).toBe("Second note");
+    expect(link.getAttribute("href")).toBe("/second-note");
+    expect(card()!.textContent).toContain("Reading");
+    expect(card()!.querySelector("mark")?.textContent).toBe("the first note");
+    expect(card()!.querySelector("li p")?.textContent).toBe("Start with the first note, then this one.");
+
+    root.querySelector<HTMLButtonElement>('main button[aria-label="Edit note"]')!.click();
+    await settle();
+    expect(root.querySelector("main textarea")).not.toBeNull();
+    expect(card()).toBeNull();
+    const cancel = Array.from(root.querySelectorAll<HTMLButtonElement>("main button")).find(
+      (b) => b.textContent?.trim() === "Cancel",
+    )!;
+    cancel.click();
+    await settle();
+    expect(card()).not.toBeNull();
+  });
+
   it("folds a section by writing the marker back into the note", async () => {
     fetchMock.mockClear();
     const heading = root.querySelector<HTMLElement>(".kb-heading")!;
@@ -198,6 +266,55 @@ describe("the app", () => {
     expect(titles).toEqual(["Titled"]);
     expect(main.textContent).toContain("Body text.");
     expect(Array.from(main.querySelectorAll(".kb-heading")).map((h) => h.textContent?.trim())).toEqual(["Part"]);
+    // Nothing links to it: no card at all.
+    expect(main.querySelector('section[aria-labelledby="kb-backlinks"]')).toBeNull();
+  });
+
+  it("does not offer an outline for a note that short", () => {
+    expect(root.querySelector('main nav[aria-label="On this page"]')).toBeNull();
+  });
+
+  it("lists a long note's sections beside it, and in a menu for narrow screens", async () => {
+    await router.push("/long");
+    await settle();
+    const main = root.querySelector("main")!;
+    const nav = main.querySelector('nav[aria-label="On this page"]')!;
+    const links = Array.from(nav.querySelectorAll("a"));
+    expect(links.map((a) => [a.textContent?.trim(), a.getAttribute("href")])).toEqual([
+      ["Setup", "#setup"],
+      ["Details", "#details"],
+      ["Install", "#install"],
+      ["Configure", "#configure"],
+      ["Usage", "#usage"],
+    ]);
+    // The inner tier is a list of its own, inside its section's entry.
+    expect(nav.querySelectorAll("ul ul a")).toHaveLength(2);
+    expect(Array.from(main.querySelectorAll("button")).some((b) => b.textContent?.trim() === "On this page")).toBe(true);
+  });
+
+  it("opens a folded section to jump into it, without writing to the note", async () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    fetchMock.mockClear();
+    const nav = root.querySelector('main nav[aria-label="On this page"]')!;
+    const install = Array.from(nav.querySelectorAll("a")).find((a) => a.textContent?.trim() === "Install")!;
+    install.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    await settle();
+
+    const details = root.querySelector<HTMLElement>('main [data-section="2"]')!;
+    expect(details.textContent?.trim()).toBe("Details");
+    expect(details.classList.contains("is-collapsed")).toBe(false);
+    expect(details.nextElementSibling?.classList.contains("is-folded")).toBe(false);
+    expect(document.activeElement).toBe(root.querySelector('main [data-section="3"]'));
+    expect(install.getAttribute("aria-current")).toBe("location");
+    expect(router.currentRoute.value.hash).toBe("#install");
+    expect(scrollTo).toHaveBeenCalled();
+
+    // Folding it again is what the note says already: nothing to write either.
+    details.click();
+    await settle();
+    expect(details.classList.contains("is-collapsed")).toBe(true);
+    expect(fetchMock.mock.calls.some((c) => c[1]?.method === "PUT")).toBe(false);
+    scrollTo.mockRestore();
   });
 
   it("shows the editor with its preview on /new", async () => {

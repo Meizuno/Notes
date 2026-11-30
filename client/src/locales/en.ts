@@ -105,6 +105,15 @@ const en = {
     deleteVersionTitle: "Delete the version {language}?",
     deleteVersionDescription: "The note itself and its other versions stay.",
   },
+  // The outline of a long note, beside it or in a menu at its top.
+  toc: {
+    title: "On this page",
+  },
+  // The list under a note of the notes that link to it.
+  backlinks: {
+    title: "Linked from",
+    count: { one: "{n} note", other: "{n} notes" } as Plural,
+  },
   visibility: {
     PRIVATE: { label: "Private", description: "Only you can read" },
     PROTECTED: { label: "Protected", description: "Any signed-in user can read" },
@@ -212,6 +221,24 @@ const en = {
     summary: "{type} of {series}",
     summaryBy: "{type} of {series} by {label}",
     data: "Data",
+  },
+  tags: {
+    label: "Tags",
+    placeholder: "Add tags…",
+    heading: "Tags",
+    // A tag's chip: it searches for the notes carrying it.
+    show: "Notes tagged #{tag}",
+  },
+  status: {
+    label: "Status",
+    none: "No status",
+    draft: "Draft",
+    ready: "Ready",
+    archived: "Archived",
+  },
+  related: {
+    heading: "Related notes",
+    hint: "Sharing a tag with this one",
   },
   confirm: {
     cancel: "Cancel",

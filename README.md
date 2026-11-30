@@ -10,12 +10,19 @@ read, create, edit and delete notes.
 
 - **`PRIVATE` notes** are visible and editable only to whoever wrote them.
 - **Folders** are implicit: notes carry slash-separated paths.
+- **Tags and a status** cut across folders: `#ddd`, `#messaging`, and draft,
+  ready or archived. The sidebar lists the tags; `#ddd` or `status:draft` in
+  the search box filters by them, and a note shows the others that share its
+  tags.
 - **Browsing** is a force-directed graph or a folder tree, and **search**
   across titles and text from the sidebar (`/`).
 - **Writing** is Markdown, with a formatting toolbar and a live preview beside
   it that scrolls with the text.
 - **Charts** are drawn from a fenced `chart` block of CSV: line, bar, area,
   pie and scatter ([below](#charts)).
+- **Linked from:** under a note, the notes that link to it (`[text](/slug)`,
+  by id, by reference or as HTML; not from code), each with the line its link
+  is in. ai-chat asks the same through MCP (`list_backlinks`).
 - **Visibility** is per note: `PRIVATE`, `PROTECTED` or `PUBLIC`. A note can
   also be shared by link.
 - **Public notes** are pre-rendered for search engines.

@@ -19,7 +19,7 @@ pytestmark = pytest.mark.usefixtures("pool")
 
 PRISMA = Path(__file__).resolve().parents[1] / "fixtures" / "prisma"
 
-LATEST = 4
+LATEST = 6
 
 # `\d+ notes` of the production copy, as information_schema reads it.
 EXPECTED_COLUMNS = [
@@ -44,15 +44,24 @@ def _index(name: str, method: str, column: str, *, unique: bool = False) -> str:
 
 
 # What later migrations add to the notes table: 000003 the full-text search
-# vector, 000004 the language a note is written in.
+# vector, 000004 the language a note is written in, 000005 tags and a status.
 SEARCH_COLUMN = ("search_vector", "tsvector", None, None, "YES", None)
 LANGUAGE_COLUMN = ("language", "text", None, None, "NO", "'en'::text")
-ADDED_COLUMNS = [SEARCH_COLUMN, LANGUAGE_COLUMN]
+TAGS_COLUMN = ("tags", "ARRAY", None, None, "NO", "'{}'::text[]")
+STATUS_COLUMN = ("status", "text", None, None, "YES", None)
+ADDED_COLUMNS = [SEARCH_COLUMN, LANGUAGE_COLUMN, TAGS_COLUMN, STATUS_COLUMN]
 
 
 def _with_search(indexes: dict[str, str]) -> dict[str, str]:
-    name = "notes_search_vector_idx"
-    return indexes | {name: _index(name, "gin", "search_vector")}
+    """The indexes later migrations add: 000003 the search vector's, 000005
+    the tags', 000006 the keys a note's links point at."""
+    search, tags = "notes_search_vector_idx", "notes_tags_idx"
+    links = "notes_link_keys_idx"
+    return indexes | {
+        search: _index(search, "gin", "search_vector"),
+        tags: _index(tags, "gin", "tags"),
+        links: _index(links, "gin", "note_link_keys(content)"),
+    }
 
 
 EXPECTED_INDEXES = {

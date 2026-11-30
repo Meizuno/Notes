@@ -8,7 +8,7 @@ import { useScrollSync } from "../composables/useScrollSync";
 import { useVault } from "../composables/useVault";
 import { LOCALE_FLAGS, LOCALE_NAMES, LOCALES, t } from "../lib/i18n";
 import { applyMarkdown, type MarkdownAction } from "../lib/markdown-edit";
-import type { Language, Visibility } from "../lib/types";
+import { NOTE_STATUSES, type Language, type NoteStatus, type Visibility } from "../lib/types";
 import MarkdownPreview from "./MarkdownPreview.vue";
 
 const props = defineProps<{
@@ -34,6 +34,40 @@ const content = defineModel<string>("content", { default: "" });
 const visibility = defineModel<Visibility>("visibility", { default: "PROTECTED" });
 const shared = defineModel<boolean>("shared", { default: false });
 const language = defineModel<Language>("language", { default: "en" });
+const tags = defineModel<string[]>("tags", { default: () => [] });
+const status = defineModel<NoteStatus | null>("status", { default: null });
+
+// The vault's tags, offered as one is typed; any new one is accepted, kept as
+// the server keeps it (lower-cased, no #), so "#DDD" and "ddd" are one tag.
+const { tags: vaultTags, loadTags } = useVault();
+onMounted(() => void loadTags());
+const tagChoices = computed(() => {
+  const known = (vaultTags.value ?? []).map((t) => t.tag);
+  return [...new Set([...known, ...tags.value])];
+});
+const asTag = (raw: string) => raw.trim().replace(/^#+/, "").toLowerCase().split(/\s+/).filter(Boolean).join("-");
+function addTag(raw: string) {
+  const tag = asTag(raw);
+  if (tag && !tags.value.includes(tag)) tags.value = [...tags.value, tag];
+}
+
+const STATUS_ICON: Record<NoteStatus | "none", string> = {
+  none: "i-lucide-circle-dashed",
+  draft: "i-lucide-pencil-line",
+  ready: "i-lucide-circle-check",
+  archived: "i-lucide-archive",
+};
+const statusMenu = computed(() =>
+  [null, ...NOTE_STATUSES].map((s) => ({
+    label: t(`status.${s ?? "none"}`),
+    icon: STATUS_ICON[s ?? "none"],
+    type: "checkbox" as const,
+    checked: s === status.value,
+    onSelect: () => {
+      status.value = s;
+    },
+  })),
+);
 
 const languageMenu = computed(() =>
   LOCALES.map((l) => ({
@@ -306,6 +340,19 @@ function onSubmit() {
           variant="soft"
           class="w-full"
         />
+        <UInputMenu
+          v-if="!translation"
+          v-model="tags"
+          :items="tagChoices"
+          multiple
+          create-item
+          icon="i-lucide-tag"
+          :placeholder="t('tags.placeholder')"
+          :aria-label="t('tags.label')"
+          variant="soft"
+          class="w-full sm:col-span-2"
+          @create="addTag"
+        />
       </div>
     </div>
 
@@ -381,7 +428,8 @@ function onSubmit() {
           <!-- One child, so its size tells the scroll sync the render moved. -->
           <div>
             <p class="mb-2 text-[0.7rem] font-extrabold uppercase tracking-wider text-dimmed">{{ t("editor.preview") }}</p>
-            <div v-if="previewSource.trim()" class="prose max-w-none text-default">
+            <!-- The size the note is read at (NoteContent). -->
+            <div v-if="previewSource.trim()" class="prose max-w-none text-[1.02rem] text-default">
               <MarkdownPreview :value="previewSource" />
             </div>
             <p v-else class="text-sm text-muted italic">{{ t("editor.nothingToPreview") }}</p>
@@ -405,6 +453,18 @@ function onSubmit() {
         <!-- Share-by-link. Orthogonal to the tier, except that PUBLIC forces
              it on (and disables it): a public note is shareable by definition. -->
         <USwitch v-model="shared" size="sm" :label="t('editor.sharedLink')" :disabled="visibility === 'PUBLIC'" />
+        <!-- Where it stands. -->
+        <UDropdownMenu :items="statusMenu">
+          <UButton
+            variant="soft"
+            color="neutral"
+            size="sm"
+            :icon="STATUS_ICON[status ?? 'none']"
+            :label="t(`status.${status ?? 'none'}`)"
+            :aria-label="`${t('status.label')}: ${t(`status.${status ?? 'none'}`)}`"
+            trailing-icon="i-lucide-chevron-down"
+          />
+        </UDropdownMenu>
         <!-- The language it is written in. -->
         <UDropdownMenu :items="languageMenu">
           <UButton

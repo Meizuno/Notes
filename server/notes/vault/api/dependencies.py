@@ -8,11 +8,13 @@ from notes.vault.repositories import SqlNoteRepository
 from notes.vault.use_cases.create_note import CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteUseCase
 from notes.vault.use_cases.find_published_note import FindPublishedNoteUseCase
+from notes.vault.use_cases.list_backlinks import ListBacklinksUseCase
 from notes.vault.use_cases.list_notes import ListNotesUseCase
 from notes.vault.use_cases.list_pages import ListPagesUseCase
 from notes.vault.use_cases.read_graph import ReadGraphUseCase
 from notes.vault.use_cases.read_note import ReadNoteUseCase
 from notes.vault.use_cases.read_tree import ReadTreeUseCase
+from notes.vault.use_cases.tags import ListTagsUseCase, ReadRelatedUseCase
 from notes.vault.use_cases.translate_note import (
     DeleteTranslationUseCase,
     SaveTranslationUseCase,
@@ -52,6 +54,12 @@ async def get_read_note_use_case(
     notes: NoteRepository = Depends(get_note_repo),
 ) -> ReadNoteUseCase:
     return ReadNoteUseCase(notes)
+
+
+async def get_list_backlinks_use_case(
+    notes: NoteRepository = Depends(get_note_repo),
+) -> ListBacklinksUseCase:
+    return ListBacklinksUseCase(notes)
 
 
 async def get_create_note_use_case(
@@ -106,3 +114,15 @@ async def get_delete_translation_use_case(
     notes: NoteRepository = Depends(get_note_repo),
 ) -> DeleteTranslationUseCase:
     return DeleteTranslationUseCase(notes)
+
+
+async def get_list_tags_use_case(
+    notes: NoteRepository = Depends(get_note_repo),
+) -> ListTagsUseCase:
+    return ListTagsUseCase(notes)
+
+
+async def get_read_related_use_case(
+    notes: NoteRepository = Depends(get_note_repo),
+) -> ReadRelatedUseCase:
+    return ReadRelatedUseCase(notes)

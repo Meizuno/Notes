@@ -93,6 +93,13 @@ const uk: Messages = {
     deleteVersionTitle: "Видалити версію {language}?",
     deleteVersionDescription: "Сама нотатка та інші її версії залишаться.",
   },
+  toc: {
+    title: "На цій сторінці",
+  },
+  backlinks: {
+    title: "Сюди посилаються",
+    count: { one: "{n} нотатка", few: "{n} нотатки", many: "{n} нотаток", other: "{n} нотатки" },
+  },
   visibility: {
     PRIVATE: { label: "Приватна", description: "Читаєте лише ви" },
     PROTECTED: { label: "Захищена", description: "Читає будь-хто, хто увійшов" },
@@ -195,6 +202,23 @@ const uk: Messages = {
     summary: "{type}: {series}",
     summaryBy: "{type}: {series} за {label}",
     data: "Дані",
+  },
+  tags: {
+    label: "Теги",
+    placeholder: "Додайте теги…",
+    heading: "Теги",
+    show: "Нотатки з тегом #{tag}",
+  },
+  status: {
+    label: "Статус",
+    none: "Без статусу",
+    draft: "Чернетка",
+    ready: "Готово",
+    archived: "Архів",
+  },
+  related: {
+    heading: "Схожі нотатки",
+    hint: "Мають спільний тег із цією",
   },
   confirm: {
     cancel: "Скасувати",

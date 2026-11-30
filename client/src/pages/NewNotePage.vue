@@ -12,7 +12,8 @@ import { t } from "../lib/i18n";
 const route = useRoute();
 const router = useRouter();
 const { refreshVault } = useVault();
-const { title, folder, description, content, visibility, isShared, language, toCreateInput } = useNoteForm();
+const { title, folder, description, content, visibility, isShared, language, tags, status, toCreateInput } =
+  useNoteForm();
 
 setHead({ title: "Notes" });
 
@@ -48,6 +49,8 @@ async function save() {
       v-model:visibility="visibility"
       v-model:shared="isShared"
       v-model:language="language"
+      v-model:tags="tags"
+      v-model:status="status"
       :saving="saving"
       :submit-label="t('editor.saveNote')"
       @submit="save"

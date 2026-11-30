@@ -6,7 +6,9 @@ from typing import Final
 import asyncpg
 
 from notes.vault.exceptions import LanguageTaken, SlugTaken
+from notes.vault.links import first_context, in_title_order
 from notes.vault.models import (
+    Backlink,
     Criteria,
     Note,
     NoteChanges,
@@ -18,6 +20,7 @@ from notes.vault.models import (
     TranslationDraft,
     Visibility,
     parse_search,
+    search_filters,
 )
 
 # `id` is a uuid column, and comparing it with a slug that is not a UUID is an
@@ -41,7 +44,7 @@ _TRANSLATED: Final = (
 _NOTE_COLUMNS: Final = (
     "id::text AS id, slug, title, folder, description, content,"
     " visibility::text AS visibility, is_shared, created_at, updated_at,"
-    f" language, {_TRANSLATED.format(note='notes')} AS translations"
+    f" language, {_TRANSLATED.format(note='notes')} AS translations, tags, status"
 )
 _TRANSLATION_COLUMNS: Final = "title, description, content, updated_at"
 # A page of a list, read through the hits it was cut from (`n`), each note in
@@ -50,7 +53,8 @@ _PAGE_COLUMNS: Final = (
     "n.id::text AS id, n.slug, coalesce(p.title, n.title) AS title, n.folder,"
     " coalesce(p.content, n.content) AS content,"
     " n.visibility::text AS visibility, n.updated_at,"
-    f" ARRAY[n.language] || {_TRANSLATED.format(note='n')} AS languages"
+    f" ARRAY[n.language] || {_TRANSLATED.format(note='n')} AS languages,"
+    " n.tags, n.status"
 )
 
 
@@ -185,10 +189,31 @@ def folder_match(folder: str, params: Params) -> str:
     return f"(folder = {exact} OR folder LIKE {below})"
 
 
+def links_to(slug: str, note_id: str, params: Params) -> str:
+    """Text whose links may point at the note at `/<slug>` — or at its id, as
+    older links do — for a statement over `notes` or `note_translations`.
+
+    Answered by the GIN index on the keys each text's links point at
+    (migration 000006, `note_link_keys`), never by reading the text. A
+    narrowing, not the rule: the index cannot tell a link in code from one
+    in text, and vault/links.py reads the few rows it leaves precisely.
+    """
+    keys = params.add([slug.lower(), note_id.lower()])
+    return f"note_link_keys(content) && {keys}::text[]"
+
+
 def criteria_match(
     viewer: str | None, criteria: Criteria, params: Params, *, words: bool = True
 ) -> str:
     clauses = [visible_to(viewer, params)]
+    # A search's #tag and status: words, beside the criteria's own.
+    asked_tags, asked_status = search_filters(criteria.search)
+    tags = list(dict.fromkeys((*criteria.tags, *asked_tags)))
+    if tags:
+        clauses.append(f"tags @> {params.add(tags)}::text[]")
+    status = criteria.status or asked_status
+    if status:
+        clauses.append(f"status = {params.add(status)}")
     terms = parse_search(criteria.search)
     if terms:
         # Any version of the note may hold the words: the original, or one of
@@ -221,6 +246,8 @@ def _to_note(row: asyncpg.Record) -> Note:
         language=row["language"],
         original_language=row["language"],
         languages=(row["language"], *row["translations"]),
+        tags=tuple(row["tags"]),
+        status=row["status"],
     )
 
 
@@ -234,6 +261,36 @@ def _to_item(row: asyncpg.Record) -> NoteListItem:
         visibility=Visibility(row["visibility"]),
         updated_at=row["updated_at"],
         languages=tuple(row["languages"]),
+        tags=tuple(row["tags"]),
+        status=row["status"],
+    )
+
+
+def _to_backlink(
+    versions: list[asyncpg.Record], target: asyncpg.Record, language: str | None
+) -> Backlink | None:
+    """A note that may link, from the rows of its versions that may — if one
+    of them really does. The version the reader is shown is read first, then
+    the note as written, so the context is in the title's language whenever
+    that version has the link."""
+    note = versions[0]
+
+    def preference(row: asyncpg.Record) -> tuple[bool, bool]:
+        return row["version"] != language, row["version"] != note["original"]
+
+    ordered = sorted(versions, key=preference)
+    context = first_context(
+        (row["body"] for row in ordered), target["slug"], target["id"]
+    )
+    if context is None:
+        return None
+    return Backlink(
+        id=note["id"],
+        slug=note["slug"],
+        title=note["title"],
+        folder=note["folder"],
+        context=context.text,
+        link=(context.start, context.end),
     )
 
 
@@ -364,6 +421,53 @@ class SqlNoteRepository:
             language=language,
         )
 
+    async def backlinks(
+        self,
+        viewer: str | None,
+        key: str,
+        *,
+        by_link: bool = False,
+        language: str | None = None,
+    ) -> list[Backlink] | None:
+        params = Params()
+        scope = visible_to(viewer, params, by_link=by_link)
+        target = await self._connection.fetchrow(
+            "SELECT id::text AS id, slug FROM notes"
+            f" WHERE {scope} AND {key_match(key, params)} LIMIT 1",
+            *params.values,
+        )
+        if target is None:
+            return None
+        # Every version that may link — the notes' own text and their
+        # translations', each found through its own index of link keys — and
+        # the note it belongs to, if the viewer may see that note. Only these
+        # few are read in full, and links.py decides which really link: a
+        # link in code is in the text too, and SQL cannot tell it from one
+        # that is not.
+        params = Params()
+        linking = links_to(target["slug"], target["id"], params)
+        title = shown_title(language, params)
+        rows = await self._connection.fetch(
+            "WITH linking (note_id, version, body) AS ("
+            f"SELECT id, language, content FROM notes WHERE {linking}"
+            " UNION ALL"
+            " SELECT note_id, language, content FROM note_translations"
+            f" WHERE {linking})"
+            f" SELECT notes.id::text AS id, slug, {title} AS title, folder,"
+            " notes.language AS original, linking.version, linking.body"
+            " FROM linking JOIN notes ON notes.id = linking.note_id"
+            f" WHERE {visible_to(viewer, params)}"
+            f" AND notes.id <> {params.add(target['id'])}::uuid",
+            *params.values,
+        )
+        by_note: dict[str, list[asyncpg.Record]] = {}
+        for row in rows:
+            by_note.setdefault(row["id"], []).append(row)
+        found = (
+            _to_backlink(versions, target, language) for versions in by_note.values()
+        )
+        return in_title_order(backlink for backlink in found if backlink is not None)
+
     async def slug_taken(self, slug: str) -> bool:
         taken: bool = await self._connection.fetchval(
             "SELECT EXISTS (SELECT 1 FROM notes WHERE slug = $1)", slug
@@ -376,9 +480,9 @@ class SqlNoteRepository:
                 f"""
                 INSERT INTO notes (id, slug, user_id, title, folder,
                                    description, content, visibility, is_shared,
-                                   language, created_at, updated_at)
+                                   language, tags, status, created_at, updated_at)
                 VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6,
-                        $7::note_visibility, $8, $9, {_NOW}, {_NOW})
+                        $7::note_visibility, $8, $9, $10, $11, {_NOW}, {_NOW})
                 RETURNING {_NOTE_COLUMNS}
                 """,
                 slug,
@@ -390,6 +494,8 @@ class SqlNoteRepository:
                 draft.visibility.value,
                 draft.is_shared,
                 draft.language,
+                list(draft.tags),
+                draft.status,
             )
         except asyncpg.UniqueViolationError as taken:
             if taken.constraint_name == "notes_slug_key":
@@ -476,6 +582,39 @@ class SqlNoteRepository:
             *params.values,
         )
         return deleted is not None
+
+    async def tag_counts(self, viewer: str | None) -> list[tuple[str, int]]:
+        params = Params()
+        rows = await self._connection.fetch(
+            "SELECT tag, count(*) AS notes FROM notes, unnest(tags) AS tag"
+            f" WHERE {visible_to(viewer, params)}"
+            " GROUP BY tag ORDER BY notes DESC, tag",
+            *params.values,
+        )
+        return [(row["tag"], int(row["notes"])) for row in rows]
+
+    async def related(
+        self, viewer: str | None, key: str, language: str | None = None, limit: int = 5
+    ) -> list[NoteSummary] | None:
+        note = await self.find(viewer, key, by_link=True)
+        if note is None:
+            return None
+        if not note.tags:
+            return []
+        params = Params()
+        title = shown_title(language, params)
+        tags = params.add(list(note.tags))
+        rows = await self._connection.fetch(
+            f"SELECT id::text AS id, slug, {title} AS title, folder, created_at,"
+            f" updated_at FROM notes WHERE {visible_to(viewer, params)}"
+            f" AND tags && {tags}::text[] AND id <> {params.add(note.id)}::uuid"
+            # The most tags in common first, then the most recently touched.
+            f" ORDER BY cardinality(ARRAY(SELECT unnest(tags)"
+            f" INTERSECT SELECT unnest({tags}::text[]))) DESC, updated_at DESC, id"
+            f" LIMIT {params.add(limit)}",
+            *params.values,
+        )
+        return [_to_summary(row) for row in rows]
 
     async def soft_delete(self, viewer: str, key: str) -> bool:
         params = Params()

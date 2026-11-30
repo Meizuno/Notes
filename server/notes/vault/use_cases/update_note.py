@@ -17,6 +17,8 @@ class UpdateNoteCommand:
     is_shared: bool | Unset = UNSET
     # The original's language. Translations are written by SaveTranslation.
     language: str | Unset = UNSET
+    tags: tuple[str, ...] | Unset = UNSET
+    status: str | Unset | None = UNSET
 
 
 class UpdateNoteUseCase:
@@ -39,6 +41,8 @@ class UpdateNoteUseCase:
             visibility=command.visibility,
             is_shared=command.is_shared,
             language=command.language,
+            tags=command.tags,
+            status=command.status,
         )
         updated = await self._notes.update(command.viewer, command.key, changes)
         if updated is None:

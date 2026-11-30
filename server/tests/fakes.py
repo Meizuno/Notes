@@ -16,7 +16,9 @@ from typing import Any
 from notes.auth.models import Account, RefreshToken, TokenPair
 from notes.token.models import ApiToken, TokenOwner
 from notes.vault.exceptions import LanguageTaken, SlugTaken
+from notes.vault.links import first_context, in_title_order
 from notes.vault.models import (
+    Backlink,
     Criteria,
     Note,
     NoteChanges,
@@ -28,6 +30,7 @@ from notes.vault.models import (
     TranslationDraft,
     Visibility,
     parse_search,
+    search_filters,
 )
 
 _UUID = re.compile(
@@ -198,6 +201,12 @@ class FakeNoteRepository:
         rows = [r for r in self.rows if self._visible(r, viewer)]
         if criteria.folder:
             rows = [r for r in rows if self._in_folder(r.note, criteria.folder)]
+        asked_tags, asked_status = search_filters(criteria.search)
+        wanted = {*criteria.tags, *asked_tags}
+        rows = [r for r in rows if wanted <= set(r.note.tags)]
+        status = criteria.status or asked_status
+        if status:
+            rows = [r for r in rows if r.note.status == status]
         terms = parse_search(criteria.search)
         if terms:
             # The SQL's rule: any one version with the words, each as the start
@@ -229,6 +238,8 @@ class FakeNoteRepository:
                 visibility=n.visibility,
                 updated_at=n.updated_at,
                 languages=n.languages,
+                tags=n.tags,
+                status=n.status,
             )
             for n in window
         ]
@@ -266,6 +277,52 @@ class FakeNoteRepository:
                 return row.version(language)
         return None
 
+    async def backlinks(
+        self,
+        viewer: str | None,
+        key: str,
+        *,
+        by_link: bool = False,
+        language: str | None = None,
+    ) -> list[Backlink] | None:
+        target = next(
+            (
+                row
+                for row in self.rows
+                if self._matches(row, key)
+                and self._visible(row, viewer, by_link=by_link)
+            ),
+            None,
+        )
+        if target is None:
+            return None
+        found: list[Backlink] = []
+        for row in self.rows:
+            if row is target or not self._visible(row, viewer):
+                continue
+            # The SQL's order: the version the reader is shown, then the
+            # note as written, then the rest.
+            versions = sorted(
+                row.versions(),
+                key=lambda v: (v.language != language, v is not row.note),
+            )
+            context = first_context(
+                (v.content for v in versions), target.note.slug, target.note.id
+            )
+            if context is not None:
+                shown = row.version(language)
+                found.append(
+                    Backlink(
+                        id=shown.id,
+                        slug=shown.slug,
+                        title=shown.title,
+                        folder=shown.folder,
+                        context=context.text,
+                        link=(context.start, context.end),
+                    )
+                )
+        return in_title_order(found)
+
     async def slug_taken(self, slug: str) -> bool:
         # Every row, deleted ones too: the unique index does not care.
         return any(row.note.slug == slug for row in self.rows)
@@ -293,6 +350,8 @@ class FakeNoteRepository:
             language=draft.language,
             original_language=draft.language,
             languages=(draft.language,),
+            tags=draft.tags,
+            status=draft.status,
         )
         self.rows.append(StoredNote(note, owner))
         return note
@@ -304,6 +363,8 @@ class FakeNoteRepository:
         for row in self.rows:
             if self._matches(row, key) and self._visible(row, viewer):
                 fields: dict[str, Any] = dict(changes.written())
+                if "tags" in fields:
+                    fields["tags"] = tuple(fields["tags"])
                 if "language" in fields:
                     if fields["language"] in row.translations:
                         raise LanguageTaken("has a version in that language")
@@ -331,6 +392,42 @@ class FakeNoteRepository:
                 )
                 return row.version(draft.language)
         return None
+
+    async def tag_counts(self, viewer: str | None) -> list[tuple[str, int]]:
+        counts: dict[str, int] = {}
+        for row in self.rows:
+            if self._visible(row, viewer):
+                for tag in row.note.tags:
+                    counts[tag] = counts.get(tag, 0) + 1
+        return sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+
+    async def related(
+        self, viewer: str | None, key: str, language: str | None = None, limit: int = 5
+    ) -> list[NoteSummary] | None:
+        note = await self.find(viewer, key, by_link=True)
+        if note is None:
+            return None
+        mine = set(note.tags)
+        found = [
+            r.version(language)
+            for r in self.rows
+            if self._visible(r, viewer)
+            and r.note.id != note.id
+            and mine & set(r.note.tags)
+        ]
+        found.sort(key=lambda n: n.updated_at, reverse=True)
+        found.sort(key=lambda n: len(mine & set(n.tags)), reverse=True)
+        return [
+            NoteSummary(
+                id=n.id,
+                slug=n.slug,
+                title=n.title,
+                folder=n.folder,
+                created_at=n.created_at,
+                updated_at=n.updated_at,
+            )
+            for n in found[:limit]
+        ]
 
     async def delete_translation(self, viewer: str, key: str, language: str) -> bool:
         for row in self.rows:

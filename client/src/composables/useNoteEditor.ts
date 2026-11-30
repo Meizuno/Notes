@@ -108,6 +108,8 @@ export function useNoteEditor(id: string) {
     visibility: form.visibility,
     isShared: form.isShared,
     language: form.language,
+    tags: form.tags,
+    status: form.status,
     translating,
     versionExists,
     saving,

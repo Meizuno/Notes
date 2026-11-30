@@ -38,7 +38,15 @@ class TestTheList:
         lines = _lines(response.text)
         assert lines[0] == {"meta": {"total": 2, "hasMore": False}}
         first, second = (line["item"] for line in lines[1:])
-        assert list(first) == ["id", "title", "folder", "updated_at", "snippet"]
+        assert list(first) == [
+            "id",
+            "title",
+            "folder",
+            "updated_at",
+            "snippet",
+            "tags",
+            "status",
+        ]
         assert first["title"] == "B"  # newest first
         assert first["snippet"] is None
         assert second["snippet"] == "x" * 120 + "…"
@@ -99,6 +107,8 @@ class TestOneNote:
             "language",
             "original_language",
             "languages",
+            "tags",
+            "status",
         ]
         assert body["id"] == note_id
         assert ISO.match(body["created_at"])

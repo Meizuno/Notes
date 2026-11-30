@@ -22,6 +22,8 @@ class CreateNoteCommand:
     is_shared: bool = False
     # The language it is written in; guessed from the text when not said.
     language: str | None = None
+    tags: tuple[str, ...] = ()
+    status: str | None = None
 
 
 class CreateNoteUseCase:
@@ -43,6 +45,8 @@ class CreateNoteUseCase:
             visibility=command.visibility,
             is_shared=command.is_shared,
             language=command.language,
+            tags=command.tags,
+            status=command.status,
         )
         for attempt in range(SLUG_ATTEMPTS):
             slug = await self.unique_slug(draft.title)

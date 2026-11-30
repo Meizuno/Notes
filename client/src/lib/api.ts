@@ -1,6 +1,7 @@
 import type {
   ApiToken,
   AuthConfig,
+  Backlink,
   CreateNoteInput,
   DeleteNoteResult,
   Graph,
@@ -10,6 +11,7 @@ import type {
   MintedToken,
   Note,
   NoteListLine,
+  TagCount,
   TranslationInput,
   TreeNote,
   UpdateNoteInput,
@@ -84,12 +86,18 @@ export const api = {
     apiFetch<Note>(`${notePath(key)}/translations/${language}`, put(input)),
   deleteTranslation: (key: string, language: Language) =>
     apiFetch<DeleteNoteResult>(`${notePath(key)}/translations/${language}`, del),
+  /** The notes that link to this one, by title, each titled in the interface's
+   *  language (the server reads its cookie). 404 where the note is. */
+  getBacklinks: (key: string) => apiFetch<Backlink[]>(`${notePath(key)}/backlinks`),
   createNote: (input: CreateNoteInput) => apiFetch<Note>("/api/notes", post(input)),
   updateNote: (key: string, input: UpdateNoteInput) => apiFetch<Note>(notePath(key), put(input)),
   deleteNote: (key: string) => apiFetch<DeleteNoteResult>(notePath(key), del),
   /** Every note the viewer may see, oldest first — the sidebar tree and the form's folder list. */
   getTree: () => apiFetch<TreeNote[]>("/api/notes/tree"),
   getGraph: () => apiFetch<Graph>("/api/graph"),
+  listTags: () => apiFetch<TagCount[]>("/api/tags"),
+  /** Notes sharing a tag with this one, the most in common first. */
+  getRelated: (key: string) => apiFetch<TreeNote[]>(`${notePath(key)}/related`),
 
   /**
    * GET /api/notes, read as the stream it is: `{meta}` first, then one

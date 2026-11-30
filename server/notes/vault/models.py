@@ -1,4 +1,5 @@
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, StrEnum
@@ -8,6 +9,12 @@ from notes.shared.text import js_length, trim
 from notes.vault.exceptions import InvalidNote, LanguageNotSupported, TitleRequired
 
 TITLE_MAX: Final = 300
+
+# Where a note stands, when its writer says: a draft, ready, or kept for the
+# record. None is a note nobody has said anything about.
+STATUSES: Final = ("draft", "ready", "archived")
+TAGS_MAX: Final = 20
+TAG_LENGTH_MAX: Final = 40
 
 # The languages a note, or a version of one, can be in: the interface's.
 # The first is what a note is taken to be in when nothing says otherwise.
@@ -53,6 +60,10 @@ class Note:
     language: str = LANGUAGES[0]
     original_language: str = LANGUAGES[0]
     languages: tuple[str, ...] = (LANGUAGES[0],)
+    # The note's, whatever the version: what it is about, across folders,
+    # and where it stands.
+    tags: tuple[str, ...] = ()
+    status: str | None = None
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Note):
@@ -77,6 +88,8 @@ class NoteListItem:
     updated_at: datetime
     # Every language the note has a version in, the original's first.
     languages: tuple[str, ...] = (LANGUAGES[0],)
+    tags: tuple[str, ...] = ()
+    status: str | None = None
 
 
 @dataclass(frozen=True)
@@ -98,6 +111,21 @@ class NotePage:
 
 
 @dataclass(frozen=True)
+class Backlink:
+    """A note that links to another: a row of the "Linked from" list under
+    it. `context` is the line or sentence the link is in, as plain text, and
+    `link` where the link's own words are in it — `context[start:end]`.
+    See vault/links.py for what counts as a link."""
+
+    id: str
+    slug: str
+    title: str
+    folder: str | None
+    context: str
+    link: tuple[int, int]
+
+
+@dataclass(frozen=True)
 class Criteria:
     """A list or search. `folder` takes the folder and everything under it;
     `limit` None means all of them (the prompts' folders view)."""
@@ -109,6 +137,10 @@ class Criteria:
     # The language the reader would rather read in: a note with a version in
     # it is listed by that version's title and text, any other by its own.
     language: str | None = None
+    # Notes carrying every one of these tags, and in this status. A search's
+    # own #tag and status: words add to these (search_filters).
+    tags: tuple[str, ...] = ()
+    status: str | None = None
 
 
 @dataclass(frozen=True)
@@ -122,6 +154,8 @@ class NoteDraft:
     visibility: Visibility
     is_shared: bool
     language: str = LANGUAGES[0]
+    tags: tuple[str, ...] = ()
+    status: str | None = None
 
 
 class Unset(Enum):
@@ -144,6 +178,8 @@ class NoteChanges:
     visibility: Visibility | Unset = UNSET
     is_shared: bool | Unset = UNSET
     language: str | Unset = UNSET
+    tags: tuple[str, ...] | Unset = UNSET
+    status: str | Unset | None = UNSET
 
     def written(self) -> dict[str, object]:
         """The fields this update writes, by column name."""
@@ -157,6 +193,9 @@ class NoteChanges:
                 ("visibility", self.visibility),
                 ("is_shared", self.is_shared),
                 ("language", self.language),
+                # A list, which asyncpg writes as the column's text[].
+                ("tags", list(self.tags) if isinstance(self.tags, tuple) else UNSET),
+                ("status", self.status),
             )
             if value is not UNSET
         }
@@ -190,6 +229,8 @@ def draft_from(
     visibility: Visibility = Visibility.PROTECTED,
     is_shared: bool = False,
     language: str | None = None,
+    tags: Sequence[str] = (),
+    status: str | None = None,
 ) -> NoteDraft:
     """A new note's fields, cleaned.
 
@@ -211,6 +252,8 @@ def draft_from(
             if language is not None
             else guess_language(f"{cleaned_title} {content}")
         ),
+        tags=tags_from(tags),
+        status=status_of(status),
     )
 
 
@@ -223,6 +266,8 @@ def changes_from(
     visibility: Visibility | Unset = UNSET,
     is_shared: bool | Unset = UNSET,
     language: str | Unset = UNSET,
+    tags: Sequence[str] | Unset = UNSET,
+    status: str | Unset | None = UNSET,
 ) -> NoteChanges:
     """The Nuxt app's buildNoteUpdateData: only what was given is written;
     the title is trimmed; folder and description collapse empty to None; and
@@ -243,7 +288,80 @@ def changes_from(
         visibility=visibility,
         is_shared=shared,
         language=UNSET if language is UNSET else language_of(language),
+        tags=UNSET if isinstance(tags, Unset) else tags_from(tags),
+        status=UNSET if isinstance(status, Unset) else status_of(status),
     )
+
+
+# ── Tags and status ──────────────────────────────────────────────────────────
+
+# A tag is a word or a few joined by - _ / . +: letters of any language,
+# digits, and what names like c++, node.js or ddd/aggregates need.
+_TAG: Final = re.compile(r"^[^\W_](?:[\w./+-]*[\w+])?$")
+
+
+def tag_of(raw: str) -> str:
+    """A tag as it is kept: without its #, lower-cased, inner spaces as -.
+    "#DDD", "ddd" and " Ddd " are one tag."""
+    tag = "-".join(raw.strip().lstrip("#").casefold().split())
+    if not tag or len(tag) > TAG_LENGTH_MAX or not _TAG.match(tag):
+        raise InvalidNote(
+            f'"{raw}" is not a tag: letters, digits and - _ / . +,'
+            f" at most {TAG_LENGTH_MAX} characters"
+        )
+    return tag
+
+
+def tags_from(raw: Sequence[str]) -> tuple[str, ...]:
+    """A note's tags, cleaned: each once, in the order given, at most
+    TAGS_MAX."""
+    tags: list[str] = []
+    for item in raw:
+        tag = tag_of(item)
+        if tag not in tags:
+            tags.append(tag)
+    if len(tags) > TAGS_MAX:
+        raise InvalidNote(f"a note has at most {TAGS_MAX} tags")
+    return tuple(tags)
+
+
+def status_of(value: str | None) -> str | None:
+    if value is not None and value not in STATUSES:
+        raise InvalidNote(f"status must be one of {', '.join(STATUSES)}, or null")
+    return value
+
+
+# What a search's words may say besides words: #tag for a tag the notes must
+# carry, status:<one of STATUSES> for where they stand.
+_STATUS_WORD: Final = "status:"
+
+
+def search_filters(raw: str | None) -> tuple[tuple[str, ...], str | None]:
+    """The tags and the status a search's words ask for. A word that looks
+    like neither is left to parse_search; one that looks like a filter but
+    is not a valid one is taken as a word, so nothing typed is lost."""
+    tags: list[str] = []
+    status: str | None = None
+    for phrase, word in _TERMS.findall(raw or ""):
+        if phrase:
+            continue
+        if word.startswith("#") and len(word) > 1:
+            try:
+                tag = tag_of(word)
+            except InvalidNote:
+                continue
+            if tag not in tags:
+                tags.append(tag)
+        elif word.casefold().startswith(_STATUS_WORD):
+            asked = word[len(_STATUS_WORD) :].casefold()
+            if asked in STATUSES:
+                status = asked
+    return tuple(tags), status
+
+
+def _is_filter(word: str) -> bool:
+    tags, status = search_filters(word)
+    return bool(tags) or status is not None
 
 
 # ── Languages ────────────────────────────────────────────────────────────────
@@ -339,6 +457,8 @@ def parse_search(raw: str | None) -> tuple[Term, ...]:
     for phrase, word in _TERMS.findall(raw or ""):
         if phrase:
             term = Term(" ".join(phrase.split()), exact=True)
+        elif _is_filter(word):
+            continue  # #tag and status: are filters, not words (search_filters)
         else:
             text = word.strip(_TERM_EDGES).rstrip(".")
             term = Term(text, exact=not text.isalnum())

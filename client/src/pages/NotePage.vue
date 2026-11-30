@@ -1,17 +1,24 @@
 <script setup lang="ts">
 import { useToast } from "@nuxt/ui/composables";
 import { computed, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 
+import NoteBacklinks from "../components/NoteBacklinks.vue";
 import NoteContent from "../components/NoteContent.vue";
 import NoteForm from "../components/NoteForm.vue";
+import NoteToc from "../components/NoteToc.vue";
+import NoteTocMenu from "../components/NoteTocMenu.vue";
 import { useAuth } from "../composables/useAuth";
+import { useBacklinks } from "../composables/useBacklinks";
 import { useNoteEditor } from "../composables/useNoteEditor";
+import { useSearch } from "../composables/useSearch";
+import { useSidebar } from "../composables/useSidebar";
+import { useToc } from "../composables/useToc";
 import { api } from "../lib/api";
 import { withBase } from "../lib/base";
 import { setHead, siteOrigin } from "../lib/head";
 import { currentLocale, formatInstant, isLocale, LOCALE_FLAGS, LOCALE_NAMES, t } from "../lib/i18n";
-import type { Language, Note } from "../lib/types";
+import type { Language, Note, NoteStatus, TreeNote } from "../lib/types";
 
 const route = useRoute();
 const router = useRouter();
@@ -70,7 +77,15 @@ async function load(language = asked()) {
     applyHead(noteMeta.value);
   }
 }
-void load();
+
+// The notes that link to this one, under it. Asked for after the note: the
+// page draws without them, and a note that is not there has none.
+const { backlinks, loadBacklinks } = useBacklinks(id);
+async function loadWithBacklinks(language?: Language) {
+  await load(language);
+  if (noteMeta.value) await loadBacklinks();
+}
+void loadWithBacklinks(asked());
 
 /** Show another version, and say so in the address so it can be shared. */
 function showVersion(language: Language) {
@@ -78,13 +93,14 @@ function showVersion(language: Language) {
   void load(language);
 }
 
-// The interface's language changed: read the note in it, if it has a version.
+// The interface's language changed: read the note in it, if it has a version,
+// and the titles of the notes that link to it.
 watch(currentLocale, () => {
   if (editing.value) return;
   const query = { ...route.query };
   delete query.lang;
   void router.replace({ query });
-  void load(undefined);
+  void loadWithBacklinks(undefined);
 });
 
 // Not in the interface's language yet: said, and offered to whoever may edit.
@@ -102,6 +118,8 @@ const {
   visibility,
   isShared,
   language,
+  tags,
+  status,
   translating,
   versionExists,
   saving,
@@ -111,6 +129,40 @@ const {
   deleteTranslation,
   deleteNote,
 } = useNoteEditor(id);
+
+// A tag is a way into the vault: its chip searches for the notes carrying
+// it, in the sidebar — opened for it on a small screen.
+const { searchTag } = useSearch();
+const { open: sidebarOpen } = useSidebar();
+function showTag(tag: string) {
+  if (!window.matchMedia("(min-width: 64rem)").matches) sidebarOpen.value = true;
+  searchTag(tag);
+}
+
+const STATUS_LOOK: Record<NoteStatus, { icon: string; color: "warning" | "success" | "neutral" }> = {
+  draft: { icon: "i-lucide-pencil-line", color: "warning" },
+  ready: { icon: "i-lucide-circle-check", color: "success" },
+  archived: { icon: "i-lucide-archive", color: "neutral" },
+};
+
+// What else the vault holds on the same subjects: notes sharing a tag, the
+// most in common first. Fetched for the note shown, again when its tags or
+// the language change.
+const related = ref<TreeNote[]>([]);
+watch(
+  () => (noteMeta.value ? [noteMeta.value.id, noteMeta.value.tags.join(","), noteMeta.value.language] : null),
+  async (key) => {
+    if (!key || !noteMeta.value?.tags.length) {
+      related.value = [];
+      return;
+    }
+    try {
+      related.value = await api.getRelated(id);
+    } catch {
+      related.value = [];
+    }
+  },
+);
 
 async function onDeleteTranslation() {
   const note = await deleteTranslation();
@@ -148,6 +200,28 @@ async function copyLink() {
   }
 }
 
+// "On this page": the outline NoteContent says it drew, the entry being read,
+// and the jump, which opens folded sections for this view only.
+const body = ref<HTMLElement | null>(null);
+const noteContent = ref<InstanceType<typeof NoteContent> | null>(null);
+const {
+  entries: tocEntries,
+  shown: tocShown,
+  current: tocCurrent,
+  setOutline,
+  go: goToHeading,
+} = useToc({ root: body, reveal: (sections) => noteContent.value?.reveal(sections) ?? false });
+
+// Reading is a column; the editor takes the width, for its preview. From xl
+// up a long note's outline stands beside the column: below that, the main
+// column (the sidebar takes 17.5rem of it) would squeeze the text under a
+// comfortable measure, so the outline is a menu at the top of the note.
+const layout = computed(() => {
+  if (editing.value) return "";
+  if (!tocShown.value || !noteMeta.value) return "mx-auto max-w-3xl";
+  return "mx-auto max-w-3xl xl:grid xl:max-w-none xl:grid-cols-[minmax(0,1fr)_13rem] xl:items-start xl:gap-6";
+});
+
 const formattedDate = computed(() => (noteMeta.value ? formatInstant(noteMeta.value.updated_at) : ""));
 
 // The folder path as a breadcrumb over the title.
@@ -168,8 +242,7 @@ const tier = computed(() => {
 </script>
 
 <template>
-  <!-- Reading is a column; the editor takes the width, for its preview. -->
-  <div :class="editing ? '' : 'mx-auto max-w-3xl'">
+  <div :class="layout">
     <!-- Edit mode -->
     <NoteForm
       v-if="editing"
@@ -180,6 +253,8 @@ const tier = computed(() => {
       v-model:visibility="visibility"
       v-model:shared="isShared"
       v-model:language="language"
+      v-model:tags="tags"
+      v-model:status="status"
       :translation="translating"
       :can-delete-translation="versionExists"
       :saving="saving"
@@ -191,6 +266,18 @@ const tier = computed(() => {
 
     <!-- View mode -->
     <template v-else-if="loaded">
+      <!-- Beside the note from xl up, level with the sidebar's card, and
+           scrolling on its own when the outline is longer than the screen.
+           First in the page's order though drawn second, so the keyboard
+           reaches it before every fold toggle of a long note. A div: the nav
+           inside is the landmark, and labelled. -->
+      <div
+        v-if="noteMeta && tocShown"
+        class="hidden xl:sticky xl:top-[calc(var(--app-header)+1.5rem)] xl:col-start-2 xl:row-start-1 xl:flex xl:max-h-[calc(100dvh-var(--app-header)-3rem)] xl:flex-col"
+      >
+        <NoteToc :entries="tocEntries" :current="tocCurrent" class="surface p-2 pt-3.5" @go="goToHeading" />
+      </div>
+
       <div v-if="!noteMeta" class="surface flex flex-col items-center gap-3 px-6 py-16 text-center">
         <UIcon name="i-lucide-file-question" class="size-10 text-dimmed" />
         <p class="text-lg font-extrabold text-highlighted">{{ t("note.notFound") }}</p>
@@ -198,7 +285,7 @@ const tier = computed(() => {
         <UButton to="/" icon="i-lucide-arrow-left" :label="t('notFound.back')" color="neutral" variant="soft" class="mt-2" />
       </div>
 
-      <article v-else>
+      <article v-else class="xl:col-start-1 xl:row-start-1">
         <header class="mb-4 px-1 sm:mb-5">
           <nav
             v-if="crumbs.length"
@@ -249,6 +336,14 @@ const tier = computed(() => {
               class="font-bold"
             />
             <UBadge
+              v-if="noteMeta.status"
+              :icon="STATUS_LOOK[noteMeta.status].icon"
+              :label="t(`status.${noteMeta.status}`)"
+              :color="STATUS_LOOK[noteMeta.status].color"
+              variant="soft"
+              class="font-bold"
+            />
+            <UBadge
               v-if="noteMeta.is_shared && noteMeta.visibility !== 'PUBLIC'"
               icon="i-lucide-link"
               :label="t('note.sharedLink')"
@@ -257,6 +352,29 @@ const tier = computed(() => {
               class="font-bold"
             />
             <span>{{ t("note.updated", { date: formattedDate }) }}</span>
+            <NoteTocMenu
+              v-if="tocShown"
+              :entries="tocEntries"
+              :current="tocCurrent"
+              class="ms-auto xl:hidden"
+              @go="goToHeading"
+            />
+          </div>
+
+          <!-- Its tags: each a search for the notes carrying it. -->
+          <div v-if="noteMeta.tags.length" class="mt-2.5 flex flex-wrap items-center gap-1.5" role="list" :aria-label="t('tags.label')">
+            <UButton
+              v-for="tag in noteMeta.tags"
+              :key="tag"
+              role="listitem"
+              size="xs"
+              color="primary"
+              variant="subtle"
+              :label="`#${tag}`"
+              :title="t('tags.show', { tag })"
+              class="rounded-full font-bold"
+              @click="showTag(tag)"
+            />
           </div>
 
           <!-- Its versions, when it has more than one: the one shown is
@@ -309,16 +427,39 @@ const tier = computed(() => {
           </p>
         </header>
 
-        <div class="surface px-5 pt-3 pb-6 sm:px-9 sm:pt-4 sm:pb-8">
+        <div ref="body" class="surface px-5 pt-3 pb-6 sm:px-9 sm:pt-4 sm:pb-8">
           <NoteContent
             :id="id"
+            ref="noteContent"
             :key="noteMeta.updated_at"
             :content="noteMeta.content"
             :updated-at="noteMeta.updated_at"
             :title="noteMeta.title"
+            @outline="setOutline"
           />
         </div>
+
+        <NoteBacklinks v-if="backlinks.length" :items="backlinks" class="mt-4 sm:mt-5" />
+
+        <!-- Notes on the same subjects, wherever they are filed. -->
+        <section v-if="related.length" class="surface mt-5 px-5 py-4 sm:px-9" :aria-label="t('related.heading')">
+          <h2 class="text-base font-black tracking-tight text-highlighted">{{ t("related.heading") }}</h2>
+          <p class="text-xs text-muted">{{ t("related.hint") }}</p>
+          <ul class="mt-2.5 space-y-1">
+            <li v-for="note in related" :key="note.id">
+              <RouterLink
+                :to="`/${note.slug}`"
+                class="flex items-baseline gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-elevated"
+              >
+                <UIcon name="i-lucide-file-text" class="size-4 shrink-0 self-center text-dimmed" />
+                <span class="font-bold text-highlighted">{{ note.title }}</span>
+                <span v-if="note.folder" class="truncate text-xs text-muted">{{ note.folder }}</span>
+              </RouterLink>
+            </li>
+          </ul>
+        </section>
       </article>
+
     </template>
 
     <div v-else class="grid place-items-center py-24" aria-busy="true">

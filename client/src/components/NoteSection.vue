@@ -35,9 +35,13 @@ function onHeadingClick(e: MouseEvent) {
 </script>
 
 <template>
+  <!-- data-section: how "On this page" (useToc) finds the heading. Not its id:
+       the sanitizer drops an id that would shadow a document property, so a
+       heading called "Links" or "Images" renders without one. -->
   <div
     v-if="!headless"
     class="kb-heading"
+    :data-section="section.index"
     :class="{ 'is-collapsed': collapsed }"
     role="button"
     tabindex="0"

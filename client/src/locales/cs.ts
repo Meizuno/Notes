@@ -93,6 +93,13 @@ const cs: Messages = {
     deleteVersionTitle: "Smazat verzi {language}?",
     deleteVersionDescription: "Poznámka sama i její ostatní verze zůstanou.",
   },
+  toc: {
+    title: "Na této stránce",
+  },
+  backlinks: {
+    title: "Odkazují sem",
+    count: { one: "{n} poznámka", few: "{n} poznámky", many: "{n} poznámky", other: "{n} poznámek" },
+  },
   visibility: {
     PRIVATE: { label: "Soukromá", description: "Číst ji můžete jen vy" },
     PROTECTED: { label: "Chráněná", description: "Číst ji může kdokoli přihlášený" },
@@ -195,6 +202,23 @@ const cs: Messages = {
     summary: "{type}: {series}",
     summaryBy: "{type}: {series} podle {label}",
     data: "Data",
+  },
+  tags: {
+    label: "Štítky",
+    placeholder: "Přidejte štítky…",
+    heading: "Štítky",
+    show: "Poznámky se štítkem #{tag}",
+  },
+  status: {
+    label: "Stav",
+    none: "Bez stavu",
+    draft: "Koncept",
+    ready: "Hotovo",
+    archived: "Archiv",
+  },
+  related: {
+    heading: "Související poznámky",
+    hint: "Sdílejí s ní štítek",
   },
   confirm: {
     cancel: "Zrušit",

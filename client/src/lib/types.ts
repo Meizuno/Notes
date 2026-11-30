@@ -14,6 +14,16 @@ export const VISIBILITY_VALUES: readonly Visibility[] = ["PRIVATE", "PROTECTED",
  * One note, as GET/POST /api/notes and GET/PUT /api/notes/{key} return it (the
  * server's NoteRow projection — never user_id or is_deleted).
  */
+/** Where a note stands, when its writer says. */
+export type NoteStatus = "draft" | "ready" | "archived";
+export const NOTE_STATUSES: readonly NoteStatus[] = ["draft", "ready", "archived"];
+
+/** GET /api/tags: a tag on a visible note, and how many carry it. */
+export interface TagCount {
+  tag: string;
+  notes: number;
+}
+
 /** A language a note, or a version of one, can be in: the interface's. */
 export type Language = "en" | "uk" | "cs";
 
@@ -35,6 +45,9 @@ export interface Note {
   original_language: Language;
   /** Every language it can be read in, the original's first. */
   languages: Language[];
+  /** The note's, whatever the version: lower-cased, without the #. */
+  tags: string[];
+  status: NoteStatus | null;
 }
 
 /** PUT /api/notes/{key}/translations/{language}: the version in it. */
@@ -54,6 +67,8 @@ export interface CreateNoteInput {
   is_shared?: boolean;
   /** Guessed from the text by the server when left out. */
   language?: Language;
+  tags?: string[];
+  status?: NoteStatus | null;
 }
 
 /** PUT /api/notes/{key}. A key left out is left unchanged. */
@@ -66,6 +81,9 @@ export interface UpdateNoteInput {
   is_shared?: boolean;
   /** The original's language; a translation has its own endpoint. */
   language?: Language;
+  tags?: string[];
+  /** null clears it. */
+  status?: NoteStatus | null;
 }
 
 /** DELETE /api/notes/{key} — echoes the key it was given. */
@@ -128,10 +146,27 @@ export interface NoteListItem {
   folder: string | null;
   updated_at: string;
   snippet: string | null;
+  tags: string[];
+  status: NoteStatus | null;
 }
 
 /** One line of the GET /api/notes stream: `{"meta":…}` first, then `{"item":…}` each. */
 export type NoteListLine = { meta: NoteListMeta } | { item: NoteListItem };
+
+/**
+ * One row of GET /api/notes/{key}/backlinks: a note that links to this one,
+ * titled in the reader's language, ordered by title.
+ */
+export interface Backlink {
+  id: string;
+  slug: string;
+  title: string;
+  folder: string | null;
+  /** The line or sentence the link is in, as plain text (~160 characters). */
+  context: string;
+  /** Where the link's own words are in `context`: [start, end), as string indexes. */
+  link: [number, number];
+}
 
 /** The signed-in user, as GET /api/auth/me answers. */
 export interface AuthUser {

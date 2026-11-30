@@ -42,6 +42,22 @@ export function markMatches(text: string, query: string): MarkedRun[] {
 }
 
 /**
+ * `text` cut into runs with the one between `start` and `end` marked — a
+ * backlink's context, its link's own words marked. A range outside the text
+ * is clamped to it; an empty one marks nothing.
+ */
+export function markRange(text: string, start: number, end: number): MarkedRun[] {
+  const from = Math.min(Math.max(start, 0), text.length);
+  const to = Math.min(Math.max(end, from), text.length);
+  if (from === to) return text ? [{ text, hit: false }] : [];
+  return [
+    { text: text.slice(0, from), hit: false },
+    { text: text.slice(from, to), hit: true },
+    { text: text.slice(to), hit: false },
+  ].filter((run) => run.text);
+}
+
+/**
  * A search snippet as prose: the server cuts it from the note's markdown, so
  * it can carry `#`, backticks, list markers, link syntax and fold markers.
  * Underscores stay — they are as often part of a word as emphasis.

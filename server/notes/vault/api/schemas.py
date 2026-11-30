@@ -22,11 +22,13 @@ from pydantic import (
 
 from notes.shared.text import iso, js_length, trim
 from notes.vault.graph import Graph
-from notes.vault.models import UNSET, Note, NoteSummary, Unset, Visibility
+from notes.vault.models import UNSET, Backlink, Note, NoteSummary, Unset, Visibility
 
 VisibilityName = Literal["PRIVATE", "PROTECTED", "PUBLIC"]
 # models.LANGUAGES, spelled for the validator (a test holds the two equal).
 LanguageName = Literal["en", "uk", "cs"]
+# models.STATUSES, spelled for the validator (a test holds the two equal).
+StatusName = Literal["draft", "ready", "archived"]
 
 
 def _title(value: str) -> str:
@@ -61,6 +63,9 @@ class NoteCreate(BaseModel):
     visibility: VisibilityName = "PROTECTED"
     # The language it is written in; guessed from the text when absent.
     language: LanguageName | None = None
+    # Cleaned by the use case (models.tags_from): "#DDD" is the tag ddd.
+    tags: list[StrictStr] = []
+    status: StatusName | None = None
     # "Anyone with the link can read". Forced true for PUBLIC downstream,
     # whatever is sent here.
     is_shared: StrictBool = False
@@ -84,9 +89,18 @@ class NoteUpdate(BaseModel):
     is_shared: StrictBool | None = None
     # The original's language; a translation has its own route.
     language: LanguageName | None = None
+    tags: list[StrictStr] | None = None
+    # null clears it: a note may stand nowhere in particular.
+    status: StatusName | None = None
 
     @field_validator(
-        "title", "content", "visibility", "is_shared", "language", mode="before"
+        "title",
+        "content",
+        "visibility",
+        "is_shared",
+        "language",
+        "tags",
+        mode="before",
     )
     @classmethod
     def _not_null(cls, value: Any) -> Any:
@@ -160,6 +174,8 @@ class NoteResponse(BaseModel):
     language: str
     original_language: str
     languages: list[str]
+    tags: list[str]
+    status: str | None
 
     @classmethod
     def from_domain(cls, note: Note) -> "NoteResponse":
@@ -177,6 +193,38 @@ class NoteResponse(BaseModel):
             language=note.language,
             original_language=note.original_language,
             languages=list(note.languages),
+            tags=list(note.tags),
+            status=note.status,
+        )
+
+
+class BacklinkResponse(BaseModel):
+    """A row of GET /api/notes/{key}/backlinks: a note that links to this
+    one, titled in the reader's language, and the line its link is in.
+
+    `link` is where the link's own words are in `context`, [start, end), in
+    UTF-16 code units — JavaScript's string indexes, so the client can cut
+    the words out to mark them whatever the text holds.
+    """
+
+    id: str
+    slug: str
+    title: str
+    folder: str | None
+    context: str
+    link: tuple[int, int]
+
+    @classmethod
+    def from_domain(cls, backlink: Backlink) -> "BacklinkResponse":
+        start, end = backlink.link
+        context = backlink.context
+        return cls(
+            id=backlink.id,
+            slug=backlink.slug,
+            title=backlink.title,
+            folder=backlink.folder,
+            context=context,
+            link=(js_length(context[:start]), js_length(context[:end])),
         )
 
 
