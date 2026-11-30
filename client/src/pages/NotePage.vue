@@ -6,11 +6,14 @@ import { RouterLink, useRoute, useRouter } from "vue-router";
 import NoteBacklinks from "../components/NoteBacklinks.vue";
 import NoteContent from "../components/NoteContent.vue";
 import NoteForm from "../components/NoteForm.vue";
+import NoteToc from "../components/NoteToc.vue";
+import NoteTocMenu from "../components/NoteTocMenu.vue";
 import { useAuth } from "../composables/useAuth";
 import { useBacklinks } from "../composables/useBacklinks";
 import { useNoteEditor } from "../composables/useNoteEditor";
 import { useSearch } from "../composables/useSearch";
 import { useSidebar } from "../composables/useSidebar";
+import { useToc } from "../composables/useToc";
 import { api } from "../lib/api";
 import { withBase } from "../lib/base";
 import { setHead, siteOrigin } from "../lib/head";
@@ -197,6 +200,28 @@ async function copyLink() {
   }
 }
 
+// "On this page": the outline NoteContent says it drew, the entry being read,
+// and the jump, which opens folded sections for this view only.
+const body = ref<HTMLElement | null>(null);
+const noteContent = ref<InstanceType<typeof NoteContent> | null>(null);
+const {
+  entries: tocEntries,
+  shown: tocShown,
+  current: tocCurrent,
+  setOutline,
+  go: goToHeading,
+} = useToc({ root: body, reveal: (sections) => noteContent.value?.reveal(sections) ?? false });
+
+// Reading is a column; the editor takes the width, for its preview. From xl
+// up a long note's outline stands beside the column: below that, the main
+// column (the sidebar takes 17.5rem of it) would squeeze the text under a
+// comfortable measure, so the outline is a menu at the top of the note.
+const layout = computed(() => {
+  if (editing.value) return "";
+  if (!tocShown.value || !noteMeta.value) return "mx-auto max-w-3xl";
+  return "mx-auto max-w-3xl xl:grid xl:max-w-none xl:grid-cols-[minmax(0,1fr)_13rem] xl:items-start xl:gap-6";
+});
+
 const formattedDate = computed(() => (noteMeta.value ? formatInstant(noteMeta.value.updated_at) : ""));
 
 // The folder path as a breadcrumb over the title.
@@ -217,8 +242,7 @@ const tier = computed(() => {
 </script>
 
 <template>
-  <!-- Reading is a column; the editor takes the width, for its preview. -->
-  <div :class="editing ? '' : 'mx-auto max-w-3xl'">
+  <div :class="layout">
     <!-- Edit mode -->
     <NoteForm
       v-if="editing"
@@ -242,6 +266,18 @@ const tier = computed(() => {
 
     <!-- View mode -->
     <template v-else-if="loaded">
+      <!-- Beside the note from xl up, level with the sidebar's card, and
+           scrolling on its own when the outline is longer than the screen.
+           First in the page's order though drawn second, so the keyboard
+           reaches it before every fold toggle of a long note. A div: the nav
+           inside is the landmark, and labelled. -->
+      <div
+        v-if="noteMeta && tocShown"
+        class="hidden xl:sticky xl:top-[calc(var(--app-header)+1.5rem)] xl:col-start-2 xl:row-start-1 xl:flex xl:max-h-[calc(100dvh-var(--app-header)-3rem)] xl:flex-col"
+      >
+        <NoteToc :entries="tocEntries" :current="tocCurrent" class="surface p-2 pt-3.5" @go="goToHeading" />
+      </div>
+
       <div v-if="!noteMeta" class="surface flex flex-col items-center gap-3 px-6 py-16 text-center">
         <UIcon name="i-lucide-file-question" class="size-10 text-dimmed" />
         <p class="text-lg font-extrabold text-highlighted">{{ t("note.notFound") }}</p>
@@ -249,7 +285,7 @@ const tier = computed(() => {
         <UButton to="/" icon="i-lucide-arrow-left" :label="t('notFound.back')" color="neutral" variant="soft" class="mt-2" />
       </div>
 
-      <article v-else>
+      <article v-else class="xl:col-start-1 xl:row-start-1">
         <header class="mb-4 px-1 sm:mb-5">
           <nav
             v-if="crumbs.length"
@@ -316,6 +352,13 @@ const tier = computed(() => {
               class="font-bold"
             />
             <span>{{ t("note.updated", { date: formattedDate }) }}</span>
+            <NoteTocMenu
+              v-if="tocShown"
+              :entries="tocEntries"
+              :current="tocCurrent"
+              class="ms-auto xl:hidden"
+              @go="goToHeading"
+            />
           </div>
 
           <!-- Its tags: each a search for the notes carrying it. -->
@@ -384,13 +427,15 @@ const tier = computed(() => {
           </p>
         </header>
 
-        <div class="surface px-5 pt-3 pb-6 sm:px-9 sm:pt-4 sm:pb-8">
+        <div ref="body" class="surface px-5 pt-3 pb-6 sm:px-9 sm:pt-4 sm:pb-8">
           <NoteContent
             :id="id"
+            ref="noteContent"
             :key="noteMeta.updated_at"
             :content="noteMeta.content"
             :updated-at="noteMeta.updated_at"
             :title="noteMeta.title"
+            @outline="setOutline"
           />
         </div>
 
@@ -414,6 +459,7 @@ const tier = computed(() => {
           </ul>
         </section>
       </article>
+
     </template>
 
     <div v-else class="grid place-items-center py-24" aria-busy="true">

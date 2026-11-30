@@ -8,8 +8,13 @@
 // — the DB of record). Toggling a fold or a task checkbox rewrites the source
 // and persists it; the page remounts this component (keyed on the save
 // version) when an edit changes the content, so the prop need not be watched.
+//
+// The one exception is navigation: jumping to a heading inside a folded
+// section ("On this page", useToc) opens that section for this view only
+// (`reveal`). Reading a note does not change it — the marker stays, and the
+// section is folded again the next time the note is opened.
 import type { Token } from "marked";
-import { computed, provide, ref } from "vue";
+import { computed, onMounted, provide, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import { useChart } from "../composables/useChart";
@@ -21,11 +26,16 @@ import { buildSectionTree, repeatsTitle } from "../lib/markdown-sections";
 import { getCollapsedIndices, toggleHeadingCollapsed, toggleNthTask } from "../lib/markdown-source";
 import { NOTE_FOLD_KEY, type NoteFoldApi } from "../lib/note-fold";
 import { handleProseClick } from "../lib/prose";
+import { noteOutline, type TocEntry } from "../lib/toc";
 import NoteSection from "./NoteSection.vue";
 
 // `updatedAt` mirrors the Nuxt prop: the page keys this component on it, so an
 // edit remounts it and the parse below runs again.
 const props = defineProps<{ id: string; content: string; updatedAt: string; title?: string }>();
+const emit = defineEmits<{
+  /** The headings drawn, for "On this page" — said once the body is on the page. */
+  outline: [entries: TocEntry[]];
+}>();
 const router = useRouter();
 
 const source = ref(props.content);
@@ -46,6 +56,11 @@ const render = (slice: Token[]) =>
 const leadHtml = computed(() => render(tree.lead));
 
 const collapsedIndices = computed(() => getCollapsedIndices(source.value));
+
+// Folded sections shown open for this view only: opened by `reveal`, never
+// written back. A reactive Set, so isCollapsed below tracks it.
+const opened = ref(new Set<number>());
+const isCollapsed = (index: number) => collapsedIndices.value.has(index) && !opened.value.has(index);
 
 // A note that opens with `# <its title>` (most do) would say its title twice
 // under the page's own. That first heading is dropped from view — unless it
@@ -70,6 +85,12 @@ function persist() {
 }
 
 function toggle(index: number) {
+  // Open only because somebody jumped into it: folding it again is going
+  // back to what the note already says, so there is nothing to write.
+  if (opened.value.has(index)) {
+    opened.value.delete(index);
+    if (collapsedIndices.value.has(index)) return;
+  }
   const next = toggleHeadingCollapsed(source.value, index);
   if (next === source.value) return;
   source.value = next;
@@ -77,10 +98,28 @@ function toggle(index: number) {
 }
 
 provide<NoteFoldApi>(NOTE_FOLD_KEY, {
-  isCollapsed: (i) => collapsedIndices.value.has(i),
+  isCollapsed,
   toggle,
   render,
 });
+
+/**
+ * Show the given sections open — the ones around a heading somebody is
+ * jumping to — without touching the note. True when any of them was folded,
+ * so the caller knows to let the unfolding finish before it scrolls.
+ */
+function reveal(sections: readonly number[]): boolean {
+  let changed = false;
+  for (const index of sections) {
+    if (!isCollapsed(index)) continue;
+    opened.value.add(index);
+    changed = true;
+  }
+  return changed;
+}
+defineExpose({ reveal });
+
+onMounted(() => emit("outline", noteOutline(tree, props.title)));
 
 async function onCheckboxChange(e: Event) {
   const input = e.target;

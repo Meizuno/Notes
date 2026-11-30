@@ -93,6 +93,9 @@ const cs: Messages = {
     deleteVersionTitle: "Smazat verzi {language}?",
     deleteVersionDescription: "Poznámka sama i její ostatní verze zůstanou.",
   },
+  toc: {
+    title: "Na této stránce",
+  },
   backlinks: {
     title: "Odkazují sem",
     count: { one: "{n} poznámka", few: "{n} poznámky", many: "{n} poznámky", other: "{n} poznámek" },

@@ -54,6 +54,20 @@ export function slugify(text: string): string {
     .replace(/\s/g, "-");
 }
 
+/** The anchor a lexed heading renders with, if its text gives it one. */
+export function headingAnchor(token: Token): string | undefined {
+  return headingIds.get(token);
+}
+
+/**
+ * A lexed heading's words as a reader sees them — the text its anchor is
+ * made from, with runs of white space made one. Empty for anything else.
+ */
+export function headingText(token: Token): string {
+  if (token.type !== "heading") return "";
+  return plainText((token as Tokens.Heading).tokens).replace(/\s+/g, " ").trim();
+}
+
 function assignHeadingIds(tokens: Token[]) {
   const seen = new Map<string, number>();
   walkTokens(tokens, (t) => {

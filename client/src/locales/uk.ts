@@ -93,6 +93,9 @@ const uk: Messages = {
     deleteVersionTitle: "Видалити версію {language}?",
     deleteVersionDescription: "Сама нотатка та інші її версії залишаться.",
   },
+  toc: {
+    title: "На цій сторінці",
+  },
   backlinks: {
     title: "Сюди посилаються",
     count: { one: "{n} нотатка", few: "{n} нотатки", many: "{n} нотаток", other: "{n} нотатки" },

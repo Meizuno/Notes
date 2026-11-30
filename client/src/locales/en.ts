@@ -105,6 +105,10 @@ const en = {
     deleteVersionTitle: "Delete the version {language}?",
     deleteVersionDescription: "The note itself and its other versions stay.",
   },
+  // The outline of a long note, beside it or in a menu at its top.
+  toc: {
+    title: "On this page",
+  },
   // The list under a note of the notes that link to it.
   backlinks: {
     title: "Linked from",

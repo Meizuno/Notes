@@ -108,6 +108,9 @@ p {
    the section is collapsed. */
 .prose .kb-heading {
   cursor: pointer;
+  /* Where a jump to the heading ("On this page", useToc) leaves it: clear
+     of the sticky header. useToc reads it back as its reading line. */
+  scroll-margin-top: calc(var(--app-header) + 1rem);
 }
 .prose .kb-heading :where(h1, h2, h3, h4, h5, h6)::before {
   content: "";
