@@ -10,6 +10,7 @@ from notes.mcp.tools import TOOL_SPECS, ToolCallRefused, VaultTools, call_tool
 from notes.vault.models import Visibility
 from notes.vault.use_cases.create_note import CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteUseCase
+from notes.vault.use_cases.list_backlinks import ListBacklinksUseCase
 from notes.vault.use_cases.list_notes import ListNotesUseCase
 from notes.vault.use_cases.read_note import ReadNoteUseCase
 from notes.vault.use_cases.tags import ListTagsUseCase
@@ -93,6 +94,17 @@ NUXT_DESCRIPTIONS = {
         "Remove a note's version in one language; the note and its other versions "
         "stay. Errors if the note or that version is not there."
     ),
+    # Not the Nuxt app's either: the notes that link to one came after it.
+    "list_backlinks": (
+        "List the notes that link to a note by id: every note you can read with a "
+        "markdown or HTML link to this note's URL (/<slug>, or its id) in its text "
+        "or in any of its language versions. A link written inside code does not "
+        "count, nor a note's link to itself. Returns items (id, title, folder, and "
+        "context: the sentence the link is in, as plain text with the link's own "
+        "words kept), ordered by title; items is empty when nothing links to the "
+        "note. Errors if the id is not found or refers to a PRIVATE note owned by "
+        "another user. Use get_note to read one of them in full."
+    ),
 }
 
 ACCEPT = {"Accept": "application/json, text/event-stream"}
@@ -108,6 +120,7 @@ def _vault(notes: FakeNoteRepository) -> VaultTools:
         save_translation=SaveTranslationUseCase(notes),
         delete_translation=DeleteTranslationUseCase(notes),
         list_tags=ListTagsUseCase(notes),
+        list_backlinks=ListBacklinksUseCase(notes),
     )
 
 
@@ -216,6 +229,27 @@ class TestTheToolsThemselves:
             "deleted": created["id"]
         }
 
+    async def test_list_backlinks_shape(self):
+        notes = FakeNoteRepository()
+        target = notes.add(slug="ddd")
+        notes.add(slug="a", title="A", folder="F", content="Read [the book](/ddd).")
+        notes.add(slug="mine", owner="u1", visibility=Visibility.PRIVATE)
+        vault = _vault(notes)
+
+        result = await call_tool("list_backlinks", {"id": target.id}, "u1", vault)
+
+        assert list(result) == ["items"]
+        (item,) = result["items"]
+        assert item == {
+            "id": item["id"],
+            "title": "A",
+            "folder": "F",
+            "context": "Read the book.",
+        }
+        assert await call_tool("list_backlinks", {"id": "mine"}, "u2", vault) == {
+            "error": "Note not found"
+        }
+
     async def test_an_empty_title_is_the_tool_error_the_nuxt_one_returned(self):
         vault = _vault(FakeNoteRepository())
         assert await call_tool("create_note", {"title": "   "}, "u", vault) == {
@@ -240,6 +274,7 @@ class TestTheToolsThemselves:
             ("create_note", {"title": "t", "visibility": "SECRET"}),
             ("update_note", {"id": "x", "title": None}),
             ("list_notes", {"limit": "ten"}),
+            ("list_backlinks", {}),
         ],
     )
     async def test_arguments_off_the_schema_are_refused(self, name, arguments):
@@ -413,6 +448,34 @@ class TestOverHttp:
             client, "update_note", {"id": created["id"], "tags": ["no good!"]}
         )
         assert "is not a tag" in refused["error"]
+
+    async def test_an_agent_finds_what_links_to_a_note(self, client, pool):
+        target = await add_note(pool, slug="ddd", title="DDD")
+        await add_note(
+            pool,
+            slug="reading",
+            title="Reading list",
+            folder="Books",
+            content="- [ ] Finish [the blue book](/ddd) by May",
+        )
+        await add_note(pool, slug="aside", content="`[not this](/ddd)`")
+        await sign_in(client, "dev@example.com")
+
+        found, result = await _tool(client, "list_backlinks", {"id": target})
+
+        assert result.get("isError", False) is False
+        assert found == {
+            "items": [
+                {
+                    "id": found["items"][0]["id"],
+                    "title": "Reading list",
+                    "folder": "Books",
+                    "context": "Finish the blue book by May",
+                }
+            ]
+        }
+        gone, _ = await _tool(client, "list_backlinks", {"id": "nope"})
+        assert gone == {"error": "Note not found"}
 
     async def test_a_refused_call_is_an_error_result(self, client):
         await sign_in(client, "dev@example.com")

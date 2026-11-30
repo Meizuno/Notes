@@ -17,6 +17,7 @@ from notes.shared.database import borrowed
 from notes.vault.repositories import SqlNoteRepository
 from notes.vault.use_cases.create_note import CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteUseCase
+from notes.vault.use_cases.list_backlinks import ListBacklinksUseCase
 from notes.vault.use_cases.list_notes import ListNotesUseCase
 from notes.vault.use_cases.read_note import ReadNoteUseCase
 from notes.vault.use_cases.tags import ListTagsUseCase
@@ -46,6 +47,7 @@ def vault_opener(pool: asyncpg.Pool) -> OpenVault:
                 save_translation=SaveTranslationUseCase(notes),
                 delete_translation=DeleteTranslationUseCase(notes),
                 list_tags=ListTagsUseCase(notes),
+                list_backlinks=ListBacklinksUseCase(notes),
             )
 
     return open_vault

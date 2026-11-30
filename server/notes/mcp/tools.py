@@ -38,6 +38,10 @@ from notes.vault.exceptions import (
 from notes.vault.models import UNSET, Criteria, Visibility, make_excerpts
 from notes.vault.use_cases.create_note import CreateNoteCommand, CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteCommand, DeleteNoteUseCase
+from notes.vault.use_cases.list_backlinks import (
+    ListBacklinksCommand,
+    ListBacklinksUseCase,
+)
 from notes.vault.use_cases.list_notes import ListNotesCommand, ListNotesUseCase
 from notes.vault.use_cases.read_note import ReadNoteCommand, ReadNoteUseCase
 from notes.vault.use_cases.tags import ListTagsCommand, ListTagsUseCase
@@ -316,6 +320,21 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
             ["id", "language"],
         ),
     ),
+    ToolSpec(
+        name="list_backlinks",
+        description=(
+            "List the notes that link to a note by id: every note you can read "
+            "with a markdown or HTML link to this note's URL (/<slug>, or its id) "
+            "in its text or in any of its language versions. A link written "
+            "inside code does not count, nor a note's link to itself. Returns "
+            "items (id, title, folder, and context: the sentence the link is in, "
+            "as plain text with the link's own words kept), ordered by title; "
+            "items is empty when nothing links to the note. Errors if the id is "
+            "not found or refers to a PRIVATE note owned by another user. Use "
+            "get_note to read one of them in full."
+        ),
+        input_schema=_object({"id": _NOTE_ID}, ["id"]),
+    ),
 )
 
 
@@ -422,6 +441,7 @@ class VaultTools:
     save_translation: SaveTranslationUseCase
     delete_translation: DeleteTranslationUseCase
     list_tags: ListTagsUseCase
+    list_backlinks: ListBacklinksUseCase
 
 
 class ToolCallRefused(Exception):
@@ -471,6 +491,10 @@ async def call_tool(
         if name == "delete_translation":
             return await _delete_translation(
                 TranslationIdArguments.model_validate(given), user_id, vault
+            )
+        if name == "list_backlinks":
+            return await _list_backlinks(
+                NoteIdArguments.model_validate(given), user_id, vault
             )
     except ValidationError as invalid:
         problems = "; ".join(
@@ -671,3 +695,25 @@ async def _delete_translation(
     except NoteNotFound:
         return NOT_FOUND
     return {"deleted": deleted}
+
+
+async def _list_backlinks(
+    args: NoteIdArguments, user_id: str, vault: VaultTools
+) -> Any:
+    try:
+        found = await vault.list_backlinks.execute(
+            ListBacklinksCommand(viewer=user_id, key=args.id)
+        )
+    except NoteNotFound:
+        return NOT_FOUND
+    return {
+        "items": [
+            {
+                "id": backlink.id,
+                "title": backlink.title,
+                "folder": backlink.folder,
+                "context": backlink.context,
+            }
+            for backlink in found
+        ]
+    }
