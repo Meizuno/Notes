@@ -3,8 +3,9 @@ test/server/utils/notes.test.ts, and the create defaults createNote applied."""
 
 import pytest
 
-from notes.vault.exceptions import InvalidNote, TitleRequired
+from notes.vault.exceptions import InvalidNote, LanguageNotSupported, TitleRequired
 from notes.vault.models import (
+    LANGUAGES,
     SEARCH_TERMS_MAX,
     UNSET,
     NoteChanges,
@@ -12,9 +13,12 @@ from notes.vault.models import (
     Visibility,
     changes_from,
     draft_from,
+    guess_language,
+    language_of,
     make_excerpts,
     make_snippet,
     parse_search,
+    translation_from,
 )
 
 
@@ -182,3 +186,33 @@ class TestDraftFrom:
             draft_from(title="😀" * 151)
         with pytest.raises(InvalidNote):
             draft_from(title="ok", folder="f" * 501)
+
+
+class TestLanguages:
+    def test_a_text_is_guessed_by_its_letters(self):
+        assert guess_language("Нотатка про Kubernetes та Postgres") == "uk"
+        assert guess_language("Poznámka o tom, že čeština má háčky") == "cs"
+        assert guess_language("A note about things") == "en"
+        assert guess_language("") == "en"
+
+    def test_code_in_a_ukrainian_note_leaves_it_ukrainian(self):
+        text = "Як налаштувати сервер:\n\n```yaml\nkind: Deployment\nreplicas: 2\n```"
+        assert guess_language(text) == "uk"
+
+    def test_only_the_interfaces_languages(self):
+        assert language_of("cs") == "cs"
+        with pytest.raises(LanguageNotSupported, match="en, uk, cs"):
+            language_of("de")
+        assert LANGUAGES == ("en", "uk", "cs")
+
+    def test_a_new_note_is_in_the_language_said_or_guessed(self):
+        assert draft_from(title="Hi", language="cs").language == "cs"
+        assert draft_from(title="Привіт", content="Текст").language == "uk"
+        with pytest.raises(LanguageNotSupported):
+            draft_from(title="Hi", language="xx")
+
+    def test_a_translation_is_cleaned_as_a_note_is(self):
+        draft = translation_from(language="uk", title="  Привіт  ", description=" ")
+        assert (draft.title, draft.description) == ("Привіт", None)
+        with pytest.raises(TitleRequired):
+            translation_from(language="uk", title="  ")

@@ -8,6 +8,7 @@ import { computed, onMounted, ref, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { useVault } from "../composables/useVault";
+import { plural, t } from "../lib/i18n";
 
 type TreeItem = {
   label: string;
@@ -135,7 +136,7 @@ const getKey = (item: TreeItem) => item.value;
   <div class="px-1">
     <div class="mb-1 flex min-h-8 items-center gap-2 px-1.5">
       <span v-if="notes" class="text-xs font-extrabold uppercase tracking-wide text-muted">
-        {{ count }} note{{ count === 1 ? "" : "s" }}
+        {{ plural("home.notes", count) }}
       </span>
       <UButton
         v-if="expanded.length > 0"
@@ -144,7 +145,7 @@ const getKey = (item: TreeItem) => item.value;
         color="neutral"
         size="xs"
         class="ml-auto"
-        aria-label="Collapse all folders"
+        :aria-label="t('tree.collapseAll')"
         @click="collapseAll"
       />
     </div>
@@ -162,8 +163,8 @@ const getKey = (item: TreeItem) => item.value;
 
     <div v-else-if="notes" class="flex flex-col items-center gap-3 px-4 py-14 text-center">
       <UIcon name="i-lucide-folder-tree" class="size-9 text-dimmed" />
-      <p class="text-sm text-muted">No notes yet</p>
-      <UButton to="/new" icon="i-lucide-plus" label="Create your first note" size="sm" color="primary" />
+      <p class="text-sm text-muted">{{ t("tree.empty") }}</p>
+      <UButton to="/new" icon="i-lucide-plus" :label="t('tree.createFirst')" size="sm" color="primary" />
     </div>
   </div>
 </template>

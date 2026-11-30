@@ -7,6 +7,7 @@ from notes.vault.models import (
     NoteDraft,
     NotePage,
     NoteSummary,
+    TranslationDraft,
 )
 
 
@@ -23,16 +24,27 @@ class NoteRepository(Protocol):
 
     async def search(self, viewer: str | None, criteria: Criteria) -> NotePage:
         """Newest-updated first, with the total for pagination. A search
-        matches title or content, case-insensitively; a folder takes itself
-        and everything below it, never a sibling that shares a prefix."""
+        matches any version of a note — the original or a translation — by
+        its words (see repositories.search_match); a folder takes itself and
+        everything below it, never a sibling that shares a prefix. Each note
+        is listed in `criteria.language` when it has a version in it."""
 
-    async def outline(self, viewer: str | None) -> list[NoteSummary]:
-        """Every visible note, oldest first, without content."""
+    async def outline(
+        self, viewer: str | None, language: str | None = None
+    ) -> list[NoteSummary]:
+        """Every visible note, oldest first, without content; titled in
+        `language` where it has a version in it."""
 
     async def find(
-        self, viewer: str | None, key: str, *, by_link: bool = False
+        self,
+        viewer: str | None,
+        key: str,
+        *,
+        by_link: bool = False,
+        language: str | None = None,
     ) -> Note | None:
-        """By slug, or by id when the key is a UUID (legacy links).
+        """By slug, or by id when the key is a UUID (legacy links); the
+        version in `language` when it has one, the original otherwise.
 
         `by_link` widens the scope to any `is_shared` note — readable by
         whoever holds its URL, anonymous included. Only single-note reads by
@@ -52,3 +64,14 @@ class NoteRepository(Protocol):
 
     async def soft_delete(self, viewer: str, key: str) -> bool:
         """Marks it deleted within the viewer's scope; whether anything was."""
+
+    async def save_translation(
+        self, viewer: str, key: str, draft: TranslationDraft
+    ) -> Note | None:
+        """Writes the note's version in draft.language — a new one or over
+        the old — within the viewer's write scope, and returns the note in
+        that version; None when nothing in scope matched. Raises
+        LanguageTaken for the note's own language."""
+
+    async def delete_translation(self, viewer: str, key: str, language: str) -> bool:
+        """Removes the version in `language`; whether there was one in scope."""

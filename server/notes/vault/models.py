@@ -5,9 +5,13 @@ from enum import Enum, StrEnum
 from typing import Final
 
 from notes.shared.text import js_length, trim
-from notes.vault.exceptions import InvalidNote, TitleRequired
+from notes.vault.exceptions import InvalidNote, LanguageNotSupported, TitleRequired
 
 TITLE_MAX: Final = 300
+
+# The languages a note, or a version of one, can be in: the interface's.
+# The first is what a note is taken to be in when nothing says otherwise.
+LANGUAGES: Final = ("en", "uk", "cs")
 FOLDER_MAX: Final = 500
 DESCRIPTION_MAX: Final = 500
 
@@ -43,6 +47,12 @@ class Note:
     is_shared: bool
     created_at: datetime
     updated_at: datetime
+    # The version this is — its title, description, content and updated_at
+    # are that version's — and the note's own: the language it was written
+    # in, and every language it has a version in, the original's first.
+    language: str = LANGUAGES[0]
+    original_language: str = LANGUAGES[0]
+    languages: tuple[str, ...] = (LANGUAGES[0],)
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Note):
@@ -65,6 +75,8 @@ class NoteListItem:
     content: str
     visibility: Visibility
     updated_at: datetime
+    # Every language the note has a version in, the original's first.
+    languages: tuple[str, ...] = (LANGUAGES[0],)
 
 
 @dataclass(frozen=True)
@@ -94,6 +106,9 @@ class Criteria:
     folder: str = ""
     limit: int | None = 20
     offset: int = 0
+    # The language the reader would rather read in: a note with a version in
+    # it is listed by that version's title and text, any other by its own.
+    language: str | None = None
 
 
 @dataclass(frozen=True)
@@ -106,6 +121,7 @@ class NoteDraft:
     description: str | None
     visibility: Visibility
     is_shared: bool
+    language: str = LANGUAGES[0]
 
 
 class Unset(Enum):
@@ -127,6 +143,7 @@ class NoteChanges:
     description: str | Unset | None = UNSET
     visibility: Visibility | Unset = UNSET
     is_shared: bool | Unset = UNSET
+    language: str | Unset = UNSET
 
     def written(self) -> dict[str, object]:
         """The fields this update writes, by column name."""
@@ -139,6 +156,7 @@ class NoteChanges:
                 ("description", self.description),
                 ("visibility", self.visibility),
                 ("is_shared", self.is_shared),
+                ("language", self.language),
             )
             if value is not UNSET
         }
@@ -171,19 +189,28 @@ def draft_from(
     description: str | None = None,
     visibility: Visibility = Visibility.PROTECTED,
     is_shared: bool = False,
+    language: str | None = None,
 ) -> NoteDraft:
     """A new note's fields, cleaned.
 
     PUBLIC notes are shared by definition, so the flag is forced true for
     them regardless of what was sent — it can never disagree with the tier.
+    A note created without a language — by an agent, say — is in whichever
+    its text looks like.
     """
+    cleaned_title = _title(title)
     return NoteDraft(
-        title=_title(title),
+        title=cleaned_title,
         content=content,
         folder=_optional_text(folder, FOLDER_MAX, "folder"),
         description=_optional_text(description, DESCRIPTION_MAX, "description"),
         visibility=visibility,
         is_shared=True if visibility is Visibility.PUBLIC else is_shared,
+        language=(
+            language_of(language)
+            if language is not None
+            else guess_language(f"{cleaned_title} {content}")
+        ),
     )
 
 
@@ -195,6 +222,7 @@ def changes_from(
     description: str | Unset | None = UNSET,
     visibility: Visibility | Unset = UNSET,
     is_shared: bool | Unset = UNSET,
+    language: str | Unset = UNSET,
 ) -> NoteChanges:
     """The Nuxt app's buildNoteUpdateData: only what was given is written;
     the title is trimmed; folder and description collapse empty to None; and
@@ -214,6 +242,63 @@ def changes_from(
         ),
         visibility=visibility,
         is_shared=shared,
+        language=UNSET if language is UNSET else language_of(language),
+    )
+
+
+# ── Languages ────────────────────────────────────────────────────────────────
+
+# Ukrainian's letters and Russian's ё, as the migration's SQL lists them.
+_CYRILLIC: Final = re.compile(
+    "[\u0410-\u044f\u0401\u0451\u0406\u0456\u0407\u0457\u0404\u0454\u0490\u0491]"
+)
+_LATIN: Final = re.compile(r"[A-Za-z]")
+_CZECH: Final = re.compile(r"[ěščřžůťďňĚŠČŘŽŮŤĎŇ]")
+GUESS_SAMPLE: Final = 20_000
+
+
+def language_of(value: str) -> str:
+    """A language a note can be in, or the refusal that names the ones it can."""
+    if value not in LANGUAGES:
+        raise LanguageNotSupported(
+            f"language must be one of {', '.join(LANGUAGES)}"
+        )
+    return value
+
+
+def guess_language(text: str) -> str:
+    """The language a text looks like, among LANGUAGES: mostly Cyrillic is
+    Ukrainian, Czech's own letters are Czech, anything else English. Code in a
+    Ukrainian note is Latin, so Cyrillic needs only half as many letters.
+    Migration 000004 applies the same rule, in SQL, to the notes it found."""
+    sample = text[:GUESS_SAMPLE]
+    cyrillic = len(_CYRILLIC.findall(sample))
+    if cyrillic and cyrillic * 2 >= len(_LATIN.findall(sample)):
+        return "uk"
+    if len(_CZECH.findall(sample)) >= 3:
+        return "cs"
+    return LANGUAGES[0]
+
+
+@dataclass(frozen=True)
+class TranslationDraft:
+    """A version of a note in another language, cleaned as a note's own
+    fields are: the title required, folder-less — the folder is the note's."""
+
+    language: str
+    title: str
+    content: str
+    description: str | None
+
+
+def translation_from(
+    *, language: str, title: str, content: str = "", description: str | None = None
+) -> TranslationDraft:
+    return TranslationDraft(
+        language=language_of(language),
+        title=_title(title),
+        content=content,
+        description=_optional_text(description, DESCRIPTION_MAX, "description"),
     )
 
 

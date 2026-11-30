@@ -1,0 +1,196 @@
+// English: the catalogue the others are checked against. uk.ts and cs.ts are
+// typed as `Messages`, so a key missing there, or one only there, is a type
+// error; lib/__tests__/i18n.test.ts checks placeholders and plural forms.
+
+/**
+ * A counted noun, one string per plural form. Which forms a language has is
+ * a fact about it, not a shape the catalogues can share — English has two,
+ * Ukrainian and Czech four — so only `one` and `other` are required and Intl
+ * picks among whichever are there. `{n}` is the number.
+ */
+export interface Plural {
+  one: string;
+  few?: string;
+  many?: string;
+  other: string;
+}
+
+const en = {
+  language: {
+    label: "Language",
+  },
+  // A language as a sentence says it: "not in Ukrainian yet".
+  languageIn: {
+    en: "in English",
+    uk: "in Ukrainian",
+    cs: "in Czech",
+  },
+  header: {
+    toggleNavigation: "Toggle navigation",
+    newNote: "New note",
+    accountMenu: "Account menu",
+    apiTokens: "API tokens",
+    logOut: "Log out",
+    logIn: "Log in",
+  },
+  nav: {
+    label: "Notes",
+    description: "Search and browse the vault",
+    inspiredBy: "Inspired by",
+  },
+  signIn: {
+    notAllowedTitle: "Not allowed",
+    notAllowed: "This e-mail is not allowed here.",
+    failedTitle: "Sign-in failed",
+    tryAgain: "Please try again.",
+  },
+  devSignIn: {
+    title: "Dev sign-in",
+    description: "Enabled on this server only: any allowed e-mail, no password.",
+    failed: "Dev sign-in failed",
+    email: "e-mail",
+    submit: "Sign in",
+  },
+  search: {
+    placeholder: "Search notes",
+    clear: "Clear search",
+    searching: "Searching…",
+    found: { one: "{n} note", other: "{n} notes" } as Plural,
+    nothing: "Nothing matches “{query}”.",
+  },
+  tree: {
+    collapseAll: "Collapse all folders",
+    empty: "No notes yet",
+    createFirst: "Create your first note",
+  },
+  home: {
+    title: "Graph",
+    hint: "drag to pan, scroll to zoom, click a note",
+    notes: { one: "{n} note", other: "{n} notes" } as Plural,
+    // "{notes} in {folders}": the folders as the sentence wants them, which
+    // in Ukrainian and Czech is a case of their own.
+    inFolders: { one: "{notes} in {n} folder", other: "{notes} in {n} folders" } as Plural,
+    description: "A self-hosted notes vault — browse a force-directed graph or a folder tree of every public note.",
+    shortDescription: "A self-hosted notes vault.",
+  },
+  graph: {
+    folders: "Folders",
+    zoomIn: "Zoom in",
+    zoomOut: "Zoom out",
+    fit: "Fit the graph",
+  },
+  notFound: {
+    title: "Page not found",
+    back: "Back to the graph",
+  },
+  note: {
+    notFound: "Note not found.",
+    notFoundHint: "It may have been deleted, or it is not shared with you.",
+    folder: "Folder",
+    copyLink: "Copy link",
+    edit: "Edit note",
+    delete: "Delete note",
+    linkCopied: "Link copied",
+    copyFailed: "Copy failed",
+    clipboardUnavailable: "Clipboard unavailable",
+    sharedLink: "Shared link",
+    updated: "Updated {date}",
+    empty: "No content yet.",
+    deleteTitle: "Delete note?",
+    deleteDescription: "This note will be removed. This cannot be undone.",
+    versions: "Language versions",
+    original: "original",
+    notTranslated: "This note is not {language} yet — here it is as written, {original}.",
+    translate: "Translate",
+    deleteVersionTitle: "Delete the version {language}?",
+    deleteVersionDescription: "The note itself and its other versions stay.",
+  },
+  visibility: {
+    PRIVATE: { label: "Private", description: "Only you can read" },
+    PROTECTED: { label: "Protected", description: "Any signed-in user can read" },
+    PUBLIC: { label: "Public", description: "Anyone with the link can read" },
+  },
+  editor: {
+    save: "Save",
+    saveNote: "Save note",
+    titleLabel: "Title",
+    titlePlaceholder: "Untitled note",
+    folderLabel: "Folder",
+    folderPlaceholder: "Folder, e.g. Programming/Languages",
+    descriptionLabel: "Description",
+    descriptionPlaceholder: "Short description for previews (optional)",
+    contentLabel: "Content",
+    contentPlaceholder: "Write your note in markdown…",
+    write: "Write",
+    preview: "Preview",
+    nothingToPreview: "Nothing to preview yet.",
+    tidy: "Tidy the markdown",
+    format: "Format",
+    formatFailed: "Format failed",
+    // After the ⌘ S keys: "⌘ S saves".
+    saves: "saves",
+    version: "Version {language}",
+    fromOriginal: "This starts from the original — write the translation over it.",
+    deleteVersion: "Delete this version",
+    writtenIn: "Written in",
+    sharedLink: "Shared link",
+    tools: {
+      heading: "Heading",
+      bold: "Bold",
+      italic: "Italic",
+      strike: "Strikethrough",
+      link: "Link",
+      code: "Inline code",
+      codeblock: "Code block",
+      quote: "Quote",
+      bullet: "Bulleted list",
+      numbered: "Numbered list",
+      task: "Checklist",
+    },
+    // What a formatting button types when nothing is selected.
+    sample: {
+      bold: "bold text",
+      italic: "italic text",
+      strike: "struck text",
+      code: "code",
+    },
+  },
+  tokens: {
+    title: "API tokens",
+    description:
+      "For ai-chat and other tools: send a token as Authorization: Bearer <token> to /api/mcp or /api/prompts/notes.",
+    newToken: "Your new token",
+    copyNow: "Copy it now — it will not be shown again.",
+    copy: "Copy",
+    copied: "Copied",
+    done: "Done",
+    namePlaceholder: "Token name (e.g. ai-chat)",
+    create: "Create",
+    none: "No tokens yet.",
+    revoke: "Revoke",
+    createdUsed: "Created {created}, last used {used}",
+    createdUnused: "Created {created}, never used",
+    nameRequired: "Give the token a name.",
+    failed: "That did not work.",
+    unreachable: "The server could not be reached.",
+    revokeTitle: "Revoke “{name}”?",
+    revokeDescription: "Anything still using this token loses access at once. This cannot be undone.",
+  },
+  confirm: {
+    cancel: "Cancel",
+    delete: "Delete",
+  },
+  code: {
+    copy: "Copy code",
+    copied: "Copied",
+  },
+};
+
+export default en;
+
+type Catalogue<T> = {
+  [K in keyof T]: T[K] extends string ? string : T[K] extends Plural ? Plural : Catalogue<T[K]>;
+};
+
+/** The shape every catalogue has: en's keys, any words. */
+export type Messages = Catalogue<typeof en>;

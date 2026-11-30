@@ -4,6 +4,7 @@
 import { watch } from "vue";
 
 import { useConfirm } from "../composables/useConfirm";
+import { t } from "../lib/i18n";
 
 const { _state: state, _settle: settle } = useConfirm();
 
@@ -22,10 +23,10 @@ watch(
   <UModal v-model:open="state.open" :title="state.opts?.title" :description="state.opts?.description">
     <template #footer>
       <div class="flex justify-end gap-2 w-full">
-        <UButton variant="ghost" color="neutral" :label="state.opts?.cancelLabel ?? 'Cancel'" @click="settle(false)" />
+        <UButton variant="ghost" color="neutral" :label="state.opts?.cancelLabel ?? t('confirm.cancel')" @click="settle(false)" />
         <UButton
           :color="state.opts?.confirmColor ?? 'error'"
-          :label="state.opts?.confirmLabel ?? 'Delete'"
+          :label="state.opts?.confirmLabel ?? t('confirm.delete')"
           @click="settle(true)"
         />
       </div>

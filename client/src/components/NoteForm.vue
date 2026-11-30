@@ -6,18 +6,25 @@ import { useImagePaste, type TextareaHost } from "../composables/useImagePaste";
 import { useMarkdownFormatter } from "../composables/useMarkdownFormatter";
 import { useScrollSync } from "../composables/useScrollSync";
 import { useVault } from "../composables/useVault";
+import { LOCALE_FLAGS, LOCALE_NAMES, LOCALES, t } from "../lib/i18n";
 import { applyMarkdown, type MarkdownAction } from "../lib/markdown-edit";
-import type { Visibility } from "../lib/types";
+import type { Language, Visibility } from "../lib/types";
 import MarkdownPreview from "./MarkdownPreview.vue";
 
 const props = defineProps<{
   saving?: boolean;
   submitLabel?: string;
+  /** Editing the note's version in this language, not the note as written:
+   *  folder, visibility and sharing are the note's, and are not offered. */
+  translation?: Language | null;
+  /** That version is there already, so it can be removed. */
+  canDeleteTranslation?: boolean;
 }>();
 
 const emit = defineEmits<{
   submit: [];
   cancel: [];
+  deleteTranslation: [];
 }>();
 
 const title = defineModel<string>("title", { default: "" });
@@ -26,6 +33,19 @@ const description = defineModel<string>("description", { default: "" });
 const content = defineModel<string>("content", { default: "" });
 const visibility = defineModel<Visibility>("visibility", { default: "PROTECTED" });
 const shared = defineModel<boolean>("shared", { default: false });
+const language = defineModel<Language>("language", { default: "en" });
+
+const languageMenu = computed(() =>
+  LOCALES.map((l) => ({
+    label: LOCALE_NAMES[l],
+    icon: LOCALE_FLAGS[l],
+    type: "checkbox" as const,
+    checked: l === language.value,
+    onSelect: () => {
+      language.value = l;
+    },
+  })),
+);
 
 // PUBLIC notes are shareable by definition — force the switch on (and the
 // template disables it) so its state can't contradict the tier. The server
@@ -36,16 +56,18 @@ watch(visibility, (v) => {
 
 // Single source of truth for the visibility dropdown's icon + label per tier;
 // both the trigger button and the menu items pull from it.
-const VISIBILITY_META: Record<Visibility, { label: string; icon: string; description: string }> = {
-  PRIVATE: { label: "Private", icon: "i-lucide-lock", description: "Only you can read" },
-  PROTECTED: { label: "Protected", icon: "i-lucide-users", description: "Any signed-in user can read" },
-  PUBLIC: { label: "Public", icon: "i-lucide-globe", description: "Anyone with the link can read" },
+// The words are the catalogue's (visibility.*), looked up as they are drawn,
+// so a change of language reaches an open editor too.
+const VISIBILITY_ICON: Record<Visibility, string> = {
+  PRIVATE: "i-lucide-lock",
+  PROTECTED: "i-lucide-users",
+  PUBLIC: "i-lucide-globe",
 };
 const visibilityMenu = computed(() =>
   (["PRIVATE", "PROTECTED", "PUBLIC"] as const).map((v) => ({
-    label: VISIBILITY_META[v].label,
-    icon: VISIBILITY_META[v].icon,
-    description: VISIBILITY_META[v].description,
+    label: t(`visibility.${v}.label`),
+    icon: VISIBILITY_ICON[v],
+    description: t(`visibility.${v}.description`),
     onSelect: () => {
       visibility.value = v;
     },
@@ -84,30 +106,31 @@ const MOD = isMac ? "meta" : "ctrl";
 
 interface Tool {
   action: MarkdownAction;
-  label: string;
   icon: string;
   kbds?: string[];
 }
-// Groups, drawn with a divider between them.
+// Groups, drawn with a divider between them. Each tool's name is
+// editor.tools.<action>, looked up as it is drawn.
 const TOOLS: Tool[][] = [
   [
-    { action: "heading", label: "Heading", icon: "i-lucide-heading" },
-    { action: "bold", label: "Bold", icon: "i-lucide-bold", kbds: [MOD, "b"] },
-    { action: "italic", label: "Italic", icon: "i-lucide-italic", kbds: [MOD, "i"] },
-    { action: "strike", label: "Strikethrough", icon: "i-lucide-strikethrough" },
+    { action: "heading", icon: "i-lucide-heading" },
+    { action: "bold", icon: "i-lucide-bold", kbds: [MOD, "b"] },
+    { action: "italic", icon: "i-lucide-italic", kbds: [MOD, "i"] },
+    { action: "strike", icon: "i-lucide-strikethrough" },
   ],
   [
-    { action: "link", label: "Link", icon: "i-lucide-link", kbds: [MOD, "k"] },
-    { action: "code", label: "Inline code", icon: "i-lucide-code" },
-    { action: "codeblock", label: "Code block", icon: "i-lucide-square-code" },
-    { action: "quote", label: "Quote", icon: "i-lucide-quote" },
+    { action: "link", icon: "i-lucide-link", kbds: [MOD, "k"] },
+    { action: "code", icon: "i-lucide-code" },
+    { action: "codeblock", icon: "i-lucide-square-code" },
+    { action: "quote", icon: "i-lucide-quote" },
   ],
   [
-    { action: "bullet", label: "Bulleted list", icon: "i-lucide-list" },
-    { action: "numbered", label: "Numbered list", icon: "i-lucide-list-ordered" },
-    { action: "task", label: "Checklist", icon: "i-lucide-list-checks" },
+    { action: "bullet", icon: "i-lucide-list" },
+    { action: "numbered", icon: "i-lucide-list-ordered" },
+    { action: "task", icon: "i-lucide-list-checks" },
   ],
 ];
+const toolLabel = (tool: Tool) => t(`editor.tools.${tool.action}`);
 
 function textareaEl(): HTMLTextAreaElement | null {
   const host = editorRef.value;
@@ -203,7 +226,7 @@ async function onFormat() {
   try {
     content.value = await format(content.value);
   } catch (err) {
-    toast.add({ title: "Format failed", description: (err as Error).message, color: "error" });
+    toast.add({ title: t("editor.formatFailed"), description: (err as Error).message, color: "error" });
   }
 }
 
@@ -224,8 +247,8 @@ function onSubmit() {
       <div class="flex items-start gap-2 sm:gap-3">
         <UInput
           v-model="title"
-          placeholder="Untitled note"
-          aria-label="Title"
+          :placeholder="t('editor.titlePlaceholder')"
+          :aria-label="t('editor.titleLabel')"
           variant="none"
           size="xl"
           class="min-w-0 flex-1"
@@ -234,38 +257,50 @@ function onSubmit() {
           }"
         />
         <div class="flex shrink-0 gap-2 pt-1">
-          <UButton variant="soft" color="neutral" label="Cancel" @click="emit('cancel')" />
+          <UButton variant="soft" color="neutral" :label="t('confirm.cancel')" @click="emit('cancel')" />
           <UButton
             type="submit"
             color="primary"
             icon="i-lucide-check"
-            :label="submitLabel ?? 'Save'"
+            :label="submitLabel ?? t('editor.save')"
             :loading="saving"
             :disabled="!title.trim()"
           />
         </div>
       </div>
-      <div class="mt-2 grid gap-2 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+      <!-- Which version this is, when it is not the note as written. -->
+      <div v-if="translation" class="mt-1 flex flex-wrap items-center gap-2 text-sm">
+        <UBadge
+          :icon="LOCALE_FLAGS[translation]"
+          :label="t('editor.version', { language: t(`languageIn.${translation}`) })"
+          color="primary"
+          variant="soft"
+          class="font-bold"
+        />
+        <span v-if="!canDeleteTranslation" class="text-muted">{{ t("editor.fromOriginal") }}</span>
+      </div>
+      <div class="mt-2 grid gap-2" :class="translation ? '' : 'sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]'">
         <!-- Native autocomplete: existing folders are offered as the path is
              typed, and any new path is accepted. Slashes nest. -->
         <UInput
+          v-if="!translation"
           v-model="folder"
           icon="i-lucide-folder"
-          placeholder="Folder, e.g. Programming/Languages"
-          aria-label="Folder"
+          :placeholder="t('editor.folderPlaceholder')"
+          :aria-label="t('editor.folderLabel')"
           list="folder-suggestions"
           autocomplete="off"
           variant="soft"
           class="w-full"
         />
-        <datalist id="folder-suggestions">
+        <datalist v-if="!translation" id="folder-suggestions">
           <option v-for="opt in folderOptions" :key="opt" :value="opt" />
         </datalist>
         <UInput
           v-model="description"
           icon="i-lucide-text"
-          placeholder="Short description for previews (optional)"
-          aria-label="Description"
+          :placeholder="t('editor.descriptionPlaceholder')"
+          :aria-label="t('editor.descriptionLabel')"
           maxlength="500"
           variant="soft"
           class="w-full"
@@ -279,10 +314,10 @@ function onSubmit() {
         <div class="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
           <template v-for="(group, g) in TOOLS" :key="g">
             <span v-if="g" class="mx-1 h-5 w-px shrink-0 bg-(--ui-border)" aria-hidden="true" />
-            <UTooltip v-for="tool in group" :key="tool.action" :text="tool.label" :kbds="tool.kbds">
+            <UTooltip v-for="tool in group" :key="tool.action" :text="toolLabel(tool)" :kbds="tool.kbds">
               <UButton
                 :icon="tool.icon"
-                :aria-label="tool.label"
+                :aria-label="toolLabel(tool)"
                 variant="ghost"
                 color="neutral"
                 size="sm"
@@ -293,14 +328,14 @@ function onSubmit() {
             </UTooltip>
           </template>
         </div>
-        <UTooltip text="Tidy the markdown">
+        <UTooltip :text="t('editor.tidy')">
           <UButton
             icon="i-lucide-wand-sparkles"
             variant="ghost"
             color="neutral"
             size="sm"
             class="shrink-0"
-            aria-label="Format"
+            :aria-label="t('editor.format')"
             :loading="formatting"
             :disabled="!displayContent.trim() || mode === 'preview'"
             @click="onFormat"
@@ -318,7 +353,7 @@ function onSubmit() {
             :class="mode === m ? 'bg-default text-highlighted shadow-sm' : 'text-muted hover:text-highlighted'"
             @click="mode = m"
           >
-            {{ m === "edit" ? "Write" : "Preview" }}
+            {{ m === "edit" ? t("editor.write") : t("editor.preview") }}
           </button>
         </div>
       </div>
@@ -328,8 +363,8 @@ function onSubmit() {
           <UTextarea
             ref="editor"
             v-model="displayContent"
-            placeholder="Write your note in markdown…"
-            aria-label="Content"
+            :placeholder="t('editor.contentPlaceholder')"
+            :aria-label="t('editor.contentLabel')"
             variant="none"
             class="h-full w-full [&>div]:h-full"
             :ui="{
@@ -344,32 +379,56 @@ function onSubmit() {
         >
           <!-- One child, so its size tells the scroll sync the render moved. -->
           <div>
-            <p class="mb-2 text-[0.7rem] font-extrabold uppercase tracking-wider text-dimmed">Preview</p>
+            <p class="mb-2 text-[0.7rem] font-extrabold uppercase tracking-wider text-dimmed">{{ t("editor.preview") }}</p>
             <div v-if="previewSource.trim()" class="prose max-w-none text-default">
               <MarkdownPreview :value="previewSource" />
             </div>
-            <p v-else class="text-sm text-muted italic">Nothing to preview yet.</p>
+            <p v-else class="text-sm text-muted italic">{{ t("editor.nothingToPreview") }}</p>
           </div>
         </div>
       </div>
 
       <!-- Who can read it. -->
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-default/60 px-3 py-2 sm:px-4">
+        <template v-if="!translation">
         <UDropdownMenu :items="visibilityMenu" :ui="{ content: 'w-60' }">
           <UButton
             variant="soft"
             color="neutral"
             size="sm"
-            :icon="VISIBILITY_META[visibility].icon"
-            :label="VISIBILITY_META[visibility].label"
+            :icon="VISIBILITY_ICON[visibility]"
+            :label="t(`visibility.${visibility}.label`)"
             trailing-icon="i-lucide-chevron-down"
           />
         </UDropdownMenu>
         <!-- Share-by-link. Orthogonal to the tier, except that PUBLIC forces
              it on (and disables it): a public note is shareable by definition. -->
-        <USwitch v-model="shared" size="sm" label="Shared link" :disabled="visibility === 'PUBLIC'" />
+        <USwitch v-model="shared" size="sm" :label="t('editor.sharedLink')" :disabled="visibility === 'PUBLIC'" />
+        <!-- The language it is written in. -->
+        <UDropdownMenu :items="languageMenu">
+          <UButton
+            variant="soft"
+            color="neutral"
+            size="sm"
+            :icon="LOCALE_FLAGS[language]"
+            :label="LOCALE_NAMES[language]"
+            :title="t('editor.writtenIn')"
+            :aria-label="`${t('editor.writtenIn')}: ${LOCALE_NAMES[language]}`"
+            trailing-icon="i-lucide-chevron-down"
+          />
+        </UDropdownMenu>
+        </template>
+        <UButton
+          v-else-if="canDeleteTranslation"
+          variant="ghost"
+          color="error"
+          size="sm"
+          icon="i-lucide-trash-2"
+          :label="t('editor.deleteVersion')"
+          @click="emit('deleteTranslation')"
+        />
         <span class="ml-auto hidden text-xs text-muted sm:inline">
-          Markdown · <UKbd :value="MOD" size="sm" /> <UKbd value="s" size="sm" /> saves
+          Markdown · <UKbd :value="MOD" size="sm" /> <UKbd value="s" size="sm" /> {{ t("editor.saves") }}
         </span>
       </div>
     </div>

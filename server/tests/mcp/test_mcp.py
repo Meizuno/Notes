@@ -12,6 +12,10 @@ from notes.vault.use_cases.create_note import CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteUseCase
 from notes.vault.use_cases.list_notes import ListNotesUseCase
 from notes.vault.use_cases.read_note import ReadNoteUseCase
+from notes.vault.use_cases.translate_note import (
+    DeleteTranslationUseCase,
+    SaveTranslationUseCase,
+)
 from notes.vault.use_cases.update_note import UpdateNoteUseCase
 from tests.conftest import add_note, add_user, sign_in
 from tests.fakes import FakeNoteRepository
@@ -38,26 +42,47 @@ NUXT_DESCRIPTIONS = {
         "Get full note by id. Returns title, description, content (CommonMark + "
         "GFM markdown), folder path, visibility tier, and timestamps. Returns an "
         "error if the id is not found or refers to a PRIVATE note owned by another "
-        "user."
+        "user. A note may have versions in other languages: pass `language` to "
+        "read the one in it, if there is one. The result says which version it is "
+        "(`language`), the language the note was written in (`original_language`) "
+        "and every language it can be read in (`languages`)."
     ),
     "create_note": (
         "Create a new note. `title` is required. `content` is CommonMark + GFM "
         "markdown. `description` is an optional one- or two-sentence summary (max "
         "500 chars). `folder` is a slash-separated path that nests folders "
         'implicitly (e.g. "Programming/Rust"); omit for a root-level note. '
-        "`visibility` defaults to PROTECTED. Returns the new note's id and metadata."
+        "`visibility` defaults to PROTECTED. `language` is the language it is "
+        "written in (en, uk or cs), guessed from the text when omitted. Returns the "
+        "new note's id and metadata."
     ),
     "update_note": (
         "Update a note by id. Any provided field is set; omitted fields are left "
         "unchanged. Pass `folder: null` or `description: null` to clear those "
         "fields. Returns the updated note. Errors if the id is not found, "
-        "soft-deleted, or refers to a PRIVATE note owned by another user."
+        "soft-deleted, or refers to a PRIVATE note owned by another user. Edits the "
+        "note as written; a version in another language is written with "
+        "set_translation. `language` corrects the language the note is written in."
     ),
     "delete_note": (
         "Soft-delete a note by id. The row stays in the database with "
         "is_deleted=true and disappears from every read endpoint, but can be "
         "recovered manually if needed. Errors if the id is not found, already "
         "deleted, or refers to a PRIVATE note owned by another user."
+    ),
+    # Not the Nuxt app's: notes in more than one language came after it.
+    "set_translation": (
+        "Write a note's version in another language — new, or replacing the one "
+        "there is. `title` is required; `content` is the markdown in that "
+        "language, `description` an optional summary. Folder, visibility and "
+        "sharing stay the note's. A reader whose interface is in that language is "
+        "shown this version; anyone else the original. Errors in the note's own "
+        "language (edit that with update_note). Returns the version's id, "
+        "language, title and every language the note now has."
+    ),
+    "delete_translation": (
+        "Remove a note's version in one language; the note and its other versions "
+        "stay. Errors if the note or that version is not there."
     ),
 }
 
@@ -71,6 +96,8 @@ def _vault(notes: FakeNoteRepository) -> VaultTools:
         create_note=CreateNoteUseCase(notes),
         update_note=UpdateNoteUseCase(notes),
         delete_note=DeleteNoteUseCase(notes),
+        save_translation=SaveTranslationUseCase(notes),
+        delete_translation=DeleteTranslationUseCase(notes),
     )
 
 
@@ -102,6 +129,7 @@ class TestTheToolsThemselves:
             "hasContent",
             "snippet",
             "updatedAt",
+            "languages",
         ]
         assert (item["visibility"], item["hasContent"], item["snippet"]) == (
             "PROTECTED",
@@ -140,6 +168,7 @@ class TestTheToolsThemselves:
             "visibility",
             "created_at",
             "updated_at",
+            "language",
         ]
         assert (created["title"], created["folder"], created["visibility"]) == (
             "Hi",
@@ -294,6 +323,9 @@ class TestOverHttp:
             "is_shared",
             "created_at",
             "updated_at",
+            "language",
+            "original_language",
+            "languages",
         ]
         theirs, result = await _tool(
             client, "get_note", {"id": "alice-secret"}, **bearer
@@ -314,6 +346,35 @@ class TestOverHttp:
             "Bob Secret",
             "From chat",
         }
+
+    async def test_an_agent_translates_a_note(self, client, pool):
+        await add_note(pool, slug="hello", title="Hello", content="Text")
+        await sign_in(client, "dev@example.com")
+        note_id = await pool.fetchval("SELECT id::text FROM notes WHERE slug = 'hello'")
+
+        saved, _ = await _tool(
+            client,
+            "set_translation",
+            {"id": note_id, "language": "uk", "title": "Привіт", "content": "Текст"},
+        )
+        assert (saved["language"], saved["languages"]) == ("uk", ["en", "uk"])
+
+        read, _ = await _tool(client, "get_note", {"id": note_id, "language": "uk"})
+        assert (read["title"], read["original_language"]) == ("Привіт", "en")
+        own, _ = await _tool(client, "get_note", {"id": note_id})
+        assert own["title"] == "Hello"
+
+        refused, _ = await _tool(
+            client, "set_translation", {"id": note_id, "language": "en", "title": "x"}
+        )
+        assert refused["error"].endswith("edit it with update_note")
+
+        gone, _ = await _tool(
+            client, "delete_translation", {"id": note_id, "language": "uk"}
+        )
+        assert gone == {"deleted": "uk"}
+        listed, _ = await _tool(client, "list_notes", {})
+        assert listed["items"][0]["languages"] == ["en"]
 
     async def test_a_refused_call_is_an_error_result(self, client):
         await sign_in(client, "dev@example.com")

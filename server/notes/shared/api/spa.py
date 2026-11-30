@@ -36,6 +36,7 @@ from notes.shared.api.seo import (
     APP_MARK,
     HEAD_CLOSE,
     HEAD_OPEN,
+    HTML_LANG,
     home_head,
     note_head,
     origin_of,
@@ -48,6 +49,7 @@ from notes.vault.api.dependencies import (
     get_find_published_note_use_case,
     get_list_pages_use_case,
 )
+from notes.vault.models import LANGUAGES
 from notes.vault.slugs import RESERVED_SLUGS
 from notes.vault.use_cases.find_published_note import (
     FindPublishedNoteCommand,
@@ -149,8 +151,18 @@ class IndexPage:
             self._html = self._index.read_text(encoding="utf-8")
         return self._html
 
-    def render(self, *, head: str | None = None, app: str | None = None) -> str:
+    def render(
+        self,
+        *,
+        head: str | None = None,
+        app: str | None = None,
+        lang: str | None = None,
+    ) -> str:
         html = self._source()
+        if lang is not None:
+            # The page's language is the note version's, for a crawler and a
+            # screen reader alike; the client takes over <html lang> on boot.
+            html = html.replace(HTML_LANG, f'<html lang="{lang}">', 1)
         if head is not None:
             before, opened, rest = html.partition(HEAD_OPEN)
             _default, closed, after = rest.partition(HEAD_CLOSE)
@@ -226,9 +238,18 @@ def mount_spa(app: FastAPI, client_dir: Path) -> None:
         # A note page. Its head and content go into the page only when anybody
         # may read it — PUBLIC, or shared by link — whoever is asking: a page
         # that differs by viewer is one a cache could hand to the wrong person.
-        note = await find_published.execute(FindPublishedNoteCommand(path))
+        # The version is the address's (?lang=), never the visitor's cookie,
+        # for the same reason: each version has a URL of its own, and the
+        # head names them all to a crawler (seo.note_head).
+        asked = request.query_params.get("lang")
+        language = asked if asked in LANGUAGES else None
+        note = await find_published.execute(FindPublishedNoteCommand(path, language))
         if note is None:
             return HTMLResponse(page.render())
         return HTMLResponse(
-            page.render(head=note_head(note, settings.origin), app=prerender(note))
+            page.render(
+                head=note_head(note, settings.origin),
+                app=prerender(note),
+                lang=note.language,
+            )
         )

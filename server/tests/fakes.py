@@ -15,7 +15,7 @@ from typing import Any
 
 from notes.auth.models import Account, RefreshToken, TokenPair
 from notes.token.models import ApiToken, TokenOwner
-from notes.vault.exceptions import SlugTaken
+from notes.vault.exceptions import LanguageTaken, SlugTaken
 from notes.vault.models import (
     Criteria,
     Note,
@@ -25,6 +25,7 @@ from notes.vault.models import (
     NotePage,
     NoteSummary,
     Term,
+    TranslationDraft,
     Visibility,
     parse_search,
 )
@@ -87,6 +88,29 @@ class StoredNote:
         self.note = note
         self.owner = owner
         self.deleted = deleted
+        # The note's versions in other languages, by language.
+        self.translations: dict[str, Note] = {}
+
+    def languages(self) -> tuple[str, ...]:
+        return (self.note.original_language, *sorted(self.translations))
+
+    def version(self, language: str | None) -> Note:
+        """The note as a reader of `language` is shown it, as the SQL does."""
+        own = replace(self.note, languages=self.languages())
+        if language is None or language not in self.translations:
+            return own
+        version = self.translations[language]
+        return replace(
+            own,
+            title=version.title,
+            description=version.description,
+            content=version.content,
+            updated_at=version.updated_at,
+            language=language,
+        )
+
+    def versions(self) -> list[Note]:
+        return [self.note, *self.translations.values()]
 
 
 def _has_text(note: Note, text: str) -> bool:
@@ -171,17 +195,25 @@ class FakeNoteRepository:
 
     async def search(self, viewer: str | None, criteria: Criteria) -> NotePage:
         self.searches.append((viewer, criteria))
-        found = [r.note for r in self.rows if self._visible(r, viewer)]
+        rows = [r for r in self.rows if self._visible(r, viewer)]
         if criteria.folder:
-            found = [n for n in found if self._in_folder(n, criteria.folder)]
+            rows = [r for r in rows if self._in_folder(r.note, criteria.folder)]
         terms = parse_search(criteria.search)
         if terms:
-            # The SQL's rule: the words, each as the start of a word (and an
-            # exact term as written too); failing that, every term anywhere.
-            words = [n for n in found if all(_has_word(n, t) for t in terms)]
-            found = words or [
-                n for n in found if all(_has_text(n, t.text) for t in terms)
+            # The SQL's rule: any one version with the words, each as the start
+            # of a word (and an exact term as written too); failing that, any
+            # one version with every term anywhere.
+            words = [
+                r
+                for r in rows
+                if any(all(_has_word(v, t) for t in terms) for v in r.versions())
             ]
+            rows = words or [
+                r
+                for r in rows
+                if any(all(_has_text(v, t.text) for t in terms) for v in r.versions())
+            ]
+        found = [r.version(criteria.language) for r in rows]
         found.sort(key=lambda n: n.updated_at, reverse=True)
         found.sort(key=lambda n: _title_rank(n, terms), reverse=True)
         window = found[criteria.offset :]
@@ -196,14 +228,17 @@ class FakeNoteRepository:
                 content=n.content,
                 visibility=n.visibility,
                 updated_at=n.updated_at,
+                languages=n.languages,
             )
             for n in window
         ]
         return NotePage(items=items, total=len(found))
 
-    async def outline(self, viewer: str | None) -> list[NoteSummary]:
+    async def outline(
+        self, viewer: str | None, language: str | None = None
+    ) -> list[NoteSummary]:
         notes = sorted(
-            (r.note for r in self.rows if self._visible(r, viewer)),
+            (r.version(language) for r in self.rows if self._visible(r, viewer)),
             key=lambda n: n.created_at,
         )
         return [
@@ -219,11 +254,16 @@ class FakeNoteRepository:
         ]
 
     async def find(
-        self, viewer: str | None, key: str, *, by_link: bool = False
+        self,
+        viewer: str | None,
+        key: str,
+        *,
+        by_link: bool = False,
+        language: str | None = None,
     ) -> Note | None:
         for row in self.rows:
             if self._matches(row, key) and self._visible(row, viewer, by_link=by_link):
-                return row.note
+                return row.version(language)
         return None
 
     async def slug_taken(self, slug: str) -> bool:
@@ -250,6 +290,9 @@ class FakeNoteRepository:
             is_shared=draft.is_shared,
             created_at=now,
             updated_at=now,
+            language=draft.language,
+            original_language=draft.language,
+            languages=(draft.language,),
         )
         self.rows.append(StoredNote(note, owner))
         return note
@@ -260,11 +303,40 @@ class FakeNoteRepository:
             raise self.fail_update_with
         for row in self.rows:
             if self._matches(row, key) and self._visible(row, viewer):
-                self._clock.advance(timedelta(seconds=1))
                 fields: dict[str, Any] = dict(changes.written())
+                if "language" in fields:
+                    if fields["language"] in row.translations:
+                        raise LanguageTaken("has a version in that language")
+                    fields["original_language"] = fields["language"]
+                self._clock.advance(timedelta(seconds=1))
                 row.note = replace(row.note, **fields, updated_at=self._clock.now())
-                return row.note
+                return row.version(None)
         return None
+
+    async def save_translation(
+        self, viewer: str, key: str, draft: TranslationDraft
+    ) -> Note | None:
+        for row in self.rows:
+            if self._matches(row, key) and self._visible(row, viewer):
+                if draft.language == row.note.original_language:
+                    raise LanguageTaken(f"The note is written in {draft.language}")
+                self._clock.advance(timedelta(seconds=1))
+                row.translations[draft.language] = replace(
+                    row.note,
+                    title=draft.title,
+                    description=draft.description,
+                    content=draft.content,
+                    updated_at=self._clock.now(),
+                    language=draft.language,
+                )
+                return row.version(draft.language)
+        return None
+
+    async def delete_translation(self, viewer: str, key: str, language: str) -> bool:
+        for row in self.rows:
+            if self._matches(row, key) and self._visible(row, viewer):
+                return row.translations.pop(language, None) is not None
+        return False
 
     async def soft_delete(self, viewer: str, key: str) -> bool:
         self.deletes.append((viewer, key))

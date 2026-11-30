@@ -5,6 +5,7 @@ import { useAuth } from "../composables/useAuth";
 import { api } from "../lib/api";
 import { withBase } from "../lib/base";
 import { ApiError } from "../lib/http";
+import { t } from "../lib/i18n";
 
 // The dev sign-in (NOTES_DEV_LOGIN, which the image refuses): an allowed
 // e-mail, and the server signs it in, no Google and no password. "Log in"
@@ -28,7 +29,7 @@ async function submit() {
     window.location.assign(withBase(devSignIn.value.back));
   } catch (e) {
     error.value =
-      e instanceof ApiError && e.code === "not_allowed" ? "This e-mail is not allowed here." : (e as Error).message;
+      e instanceof ApiError && e.code === "not_allowed" ? t("signIn.notAllowed") : (e as Error).message;
   } finally {
     busy.value = false;
   }
@@ -38,15 +39,15 @@ async function submit() {
 <template>
   <UModal
     v-model:open="devSignIn.open"
-    title="Dev sign-in"
-    description="Enabled on this server only: any allowed e-mail, no password."
+    :title="t('devSignIn.title')"
+    :description="t('devSignIn.description')"
   >
     <template #body>
       <form class="flex flex-col gap-3" @submit.prevent="submit">
-        <UAlert v-if="error" color="error" title="Dev sign-in failed" :description="error" />
+        <UAlert v-if="error" color="error" :title="t('devSignIn.failed')" :description="error" />
         <div class="flex gap-2">
-          <UInput v-model="email" type="email" class="flex-1" placeholder="e-mail" autocomplete="off" />
-          <UButton type="submit" label="Sign in" :loading="busy" />
+          <UInput v-model="email" type="email" class="flex-1" :placeholder="t('devSignIn.email')" autocomplete="off" />
+          <UButton type="submit" :label="t('devSignIn.submit')" :loading="busy" />
         </div>
       </form>
     </template>

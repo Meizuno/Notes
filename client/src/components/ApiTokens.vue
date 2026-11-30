@@ -14,6 +14,7 @@ import { computed, ref, watch } from "vue";
 import { useConfirm } from "../composables/useConfirm";
 import { api } from "../lib/api";
 import { ApiError } from "../lib/http";
+import { formatInstant, t } from "../lib/i18n";
 import type { ApiToken } from "../lib/types";
 
 const open = defineModel<boolean>("open", { default: false });
@@ -31,11 +32,11 @@ const name = ref("");
 const minted = ref("");
 const copied = ref(false);
 
-const problem = computed(() => (name.value.trim() ? "" : "Give the token a name."));
+const problem = computed(() => (name.value.trim() ? "" : t("tokens.nameRequired")));
 
 function reason(e: unknown): string {
-  if (e instanceof ApiError) return e.message || "That did not work.";
-  return "The server could not be reached.";
+  if (e instanceof ApiError) return e.message || t("tokens.failed");
+  return t("tokens.unreachable");
 }
 
 async function load() {
@@ -78,9 +79,9 @@ async function copy() {
 
 async function revoke(token: ApiToken) {
   const ok = await confirm({
-    title: `Revoke "${token.name}"?`,
-    description: "Anything still using this token loses access at once. This cannot be undone.",
-    confirmLabel: "Revoke",
+    title: t("tokens.revokeTitle", { name: token.name }),
+    description: t("tokens.revokeDescription"),
+    confirmLabel: t("tokens.revoke"),
   });
   if (!ok) return;
   try {
@@ -90,8 +91,7 @@ async function revoke(token: ApiToken) {
   }
 }
 
-const when = (iso: string) =>
-  new Date(iso).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" });
+const when = formatInstant;
 
 // Fetched each time it opens; the minted token goes when it closes — it is
 // on screen for as long as the panel is, and then gone.
@@ -108,16 +108,16 @@ watch(open, (isOpen) => {
 <template>
   <UModal
     v-model:open="open"
-    title="API tokens"
-    description="For ai-chat and other tools: send a token as Authorization: Bearer <token> to /api/mcp or /api/prompts/notes."
+    :title="t('tokens.title')"
+    :description="t('tokens.description')"
   >
     <template #body>
       <div
         v-if="minted"
         class="mb-4 rounded-lg border border-primary/40 bg-primary/5 p-3"
       >
-        <p class="text-sm font-medium text-highlighted">Your new token</p>
-        <p class="mt-0.5 text-xs text-muted">Copy it now — it will not be shown again.</p>
+        <p class="text-sm font-medium text-highlighted">{{ t("tokens.newToken") }}</p>
+        <p class="mt-0.5 text-xs text-muted">{{ t("tokens.copyNow") }}</p>
         <div class="mt-2 flex items-center gap-2">
           <code class="min-w-0 flex-1 truncate rounded-md bg-default px-2 py-1.5 font-mono text-xs">{{ minted }}</code>
           <UButton
@@ -125,34 +125,37 @@ watch(open, (isOpen) => {
             color="neutral"
             variant="subtle"
             :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
-            :label="copied ? 'Copied' : 'Copy'"
+            :label="copied ? t('tokens.copied') : t('tokens.copy')"
             @click="copy"
           />
         </div>
         <div class="mt-2 flex justify-end">
-          <UButton size="xs" color="neutral" variant="ghost" label="Done" @click="minted = ''" />
+          <UButton size="xs" color="neutral" variant="ghost" :label="t('tokens.done')" @click="minted = ''" />
         </div>
       </div>
 
       <form class="flex items-start gap-2" @submit.prevent="create">
-        <UInput v-model="name" size="sm" class="flex-1" placeholder="Token name (e.g. ai-chat)" maxlength="100" />
-        <UButton type="submit" size="sm" icon="i-lucide-plus" label="Create" :loading="busy" :disabled="!!problem" />
+        <UInput v-model="name" size="sm" class="flex-1" :placeholder="t('tokens.namePlaceholder')" maxlength="100" />
+        <UButton type="submit" size="sm" icon="i-lucide-plus" :label="t('tokens.create')" :loading="busy" :disabled="!!problem" />
       </form>
 
       <p v-if="failed" class="mt-3 text-sm text-error">{{ failed }}</p>
 
       <div v-if="loaded" class="mt-4 border-t border-default pt-3">
-        <p v-if="!tokens.length" class="text-sm text-muted">No tokens yet.</p>
+        <p v-if="!tokens.length" class="text-sm text-muted">{{ t("tokens.none") }}</p>
         <ul v-else class="divide-y divide-default">
           <li v-for="token in tokens" :key="token.id" class="flex items-start justify-between gap-3 py-2.5">
             <span class="min-w-0">
               <span class="block truncate text-sm font-medium text-highlighted">{{ token.name }}</span>
               <span class="mt-0.5 block text-xs text-muted">
-                Created {{ when(token.createdAt) }},
-                {{ token.lastUsedAt ? `last used ${when(token.lastUsedAt)}` : "never used" }}
+                {{
+                  token.lastUsedAt
+                    ? t("tokens.createdUsed", { created: when(token.createdAt), used: when(token.lastUsedAt) })
+                    : t("tokens.createdUnused", { created: when(token.createdAt) })
+                }}
               </span>
             </span>
-            <UButton size="xs" color="error" variant="ghost" label="Revoke" @click="revoke(token)" />
+            <UButton size="xs" color="error" variant="ghost" :label="t('tokens.revoke')" @click="revoke(token)" />
           </li>
         </ul>
       </div>

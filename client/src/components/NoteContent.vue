@@ -14,6 +14,7 @@ import { useRouter } from "vue-router";
 
 import { useHighlight } from "../composables/useHighlight";
 import { api } from "../lib/api";
+import { t } from "../lib/i18n";
 import { lexMarkdown, renderTokens, setTaskChecked } from "../lib/markdown";
 import { buildSectionTree, repeatsTitle } from "../lib/markdown-sections";
 import { getCollapsedIndices, toggleHeadingCollapsed, toggleNthTask } from "../lib/markdown-source";
@@ -113,6 +114,6 @@ function onClick(e: MouseEvent) {
   >
     <div v-if="tree.lead.length" v-html="leadHtml" />
     <NoteSection v-for="s in tree.sections" :key="s.index" :section="s" :headless="s.index === titleSection" />
-    <p v-if="isEmpty" class="text-muted italic text-sm">No content yet.</p>
+    <p v-if="isEmpty" class="text-muted italic text-sm">{{ t("note.empty") }}</p>
   </div>
 </template>

@@ -1,4 +1,5 @@
 import { withBase } from "./base";
+import { t } from "./i18n";
 import { TASK_ATTR } from "./sanitize";
 
 // How rendered markdown is dressed — the Nuxt app's components/prose/*.
@@ -131,8 +132,8 @@ function decoratePre(pre: HTMLElement, doc: Document) {
   const button = doc.createElement("button");
   button.type = "button";
   button.className = PROSE.copy;
-  button.setAttribute("aria-label", "Copy code");
-  button.setAttribute("title", "Copy code");
+  button.setAttribute("aria-label", t("code.copy"));
+  button.setAttribute("title", t("code.copy"));
   button.setAttribute("data-kb-copy", "");
   button.innerHTML = COPY_ICONS;
 
@@ -219,16 +220,16 @@ async function copyCode(button: HTMLElement) {
     return;
   }
   button.classList.add("is-copied");
-  button.setAttribute("aria-label", "Copied");
-  button.setAttribute("title", "Copied");
+  button.setAttribute("aria-label", t("code.copied"));
+  button.setAttribute("title", t("code.copied"));
   const previous = copiedTimers.get(button);
   if (previous) clearTimeout(previous);
   copiedTimers.set(
     button,
     setTimeout(() => {
       button.classList.remove("is-copied");
-      button.setAttribute("aria-label", "Copy code");
-      button.setAttribute("title", "Copy code");
+      button.setAttribute("aria-label", t("code.copy"));
+      button.setAttribute("title", t("code.copy"));
     }, 1500),
   );
 }

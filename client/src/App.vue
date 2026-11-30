@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useToast } from "@nuxt/ui/composables";
-import { onBeforeUnmount, onMounted, watch } from "vue";
+import * as uiLocales from "@nuxt/ui/locale";
+import { computed, onBeforeUnmount, onMounted, watch } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 
 import AppHeader from "./components/AppHeader.vue";
@@ -10,6 +11,8 @@ import DevSignIn from "./components/DevSignIn.vue";
 import RouteAnnouncer from "./components/RouteAnnouncer.vue";
 import { useSearch } from "./composables/useSearch";
 import { useSidebar } from "./composables/useSidebar";
+import { useVault } from "./composables/useVault";
+import { currentLocale, t } from "./lib/i18n";
 
 const route = useRoute();
 const router = useRouter();
@@ -18,15 +21,16 @@ const toast = useToast();
 // A sign-in that failed comes back to the home page with ?auth_error=<code>
 // (there is no sign-in page to show it on): said once, then taken out of the
 // address so a reload does not say it again.
-const SIGN_IN_ERRORS: Record<string, { title: string; description: string }> = {
-  not_allowed: { title: "Not allowed", description: "This e-mail is not allowed here." },
-  auth_failed: { title: "Sign-in failed", description: "Please try again." },
-};
+function signInError(code: string): { title: string; description: string } {
+  return code === "not_allowed"
+    ? { title: t("signIn.notAllowedTitle"), description: t("signIn.notAllowed") }
+    : { title: t("signIn.failedTitle"), description: t("signIn.tryAgain") };
+}
 watch(
   () => route.query.auth_error,
   (code) => {
     if (typeof code !== "string") return;
-    toast.add({ ...(SIGN_IN_ERRORS[code] ?? SIGN_IN_ERRORS.auth_failed!), color: "error", icon: "i-lucide-circle-alert" });
+    toast.add({ ...signInError(code), color: "error", icon: "i-lucide-circle-alert" });
     const query = { ...route.query };
     delete query.auth_error;
     void router.replace({ query });
@@ -49,11 +53,21 @@ function onShortcut(e: KeyboardEvent) {
   requestFocus();
 }
 onMounted(() => window.addEventListener("keydown", onShortcut));
+
+// Nuxt UI's own words (a close button's label, "No data") in the same
+// language as ours.
+const uiLocale = computed(() => uiLocales[currentLocale()]);
+
+// The tree and the graph title each note in the interface's language where
+// it has a version in it (the server reads the cookie): a new language, a
+// fresh copy of both.
+const { refreshVault } = useVault();
+watch(currentLocale, () => void refreshVault());
 onBeforeUnmount(() => window.removeEventListener("keydown", onShortcut));
 </script>
 
 <template>
-  <UApp :toaster="{ position: 'bottom-right' }">
+  <UApp :toaster="{ position: 'bottom-right' }" :locale="uiLocale">
     <RouteAnnouncer />
     <AppHeader />
     <!-- Forma's sidebar layout: the page beside a sticky aside from lg up. -->

@@ -29,12 +29,18 @@ from pydantic import (
 )
 
 from notes.shared.text import iso
-from notes.vault.exceptions import NoteNotFound, TitleRequired
+from notes.vault.exceptions import LanguageTaken, NoteNotFound, TitleRequired
 from notes.vault.models import UNSET, Criteria, Visibility, make_excerpts
 from notes.vault.use_cases.create_note import CreateNoteCommand, CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteCommand, DeleteNoteUseCase
 from notes.vault.use_cases.list_notes import ListNotesCommand, ListNotesUseCase
 from notes.vault.use_cases.read_note import ReadNoteCommand, ReadNoteUseCase
+from notes.vault.use_cases.translate_note import (
+    DeleteTranslationCommand,
+    DeleteTranslationUseCase,
+    SaveTranslationCommand,
+    SaveTranslationUseCase,
+)
 from notes.vault.use_cases.update_note import UpdateNoteCommand, UpdateNoteUseCase
 
 _SCHEMA_DIALECT = "http://json-schema.org/draft-07/schema#"
@@ -48,6 +54,7 @@ _VISIBILITY = {
     ),
 }
 _NOTE_ID = {"type": "string", "description": "(required) Note UUID."}
+_LANGUAGE = {"type": "string", "enum": ["en", "uk", "cs"]}
 
 
 def _object(
@@ -122,9 +129,22 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
             "Get full note by id. Returns title, description, content (CommonMark "
             "+ GFM markdown), folder path, visibility tier, and timestamps. Returns "
             "an error if the id is not found or refers to a PRIVATE note owned by "
-            "another user."
+            "another user. A note may have versions in other languages: pass "
+            "`language` to read the one in it, if there is one. The result says "
+            "which version it is (`language`), the language the note was written "
+            "in (`original_language`) and every language it can be read in "
+            "(`languages`)."
         ),
-        input_schema=_object({"id": _NOTE_ID}, ["id"]),
+        input_schema=_object(
+            {
+                "id": _NOTE_ID,
+                "language": {
+                    **_LANGUAGE,
+                    "description": "Version to read; the original if there is none.",
+                },
+            },
+            ["id"],
+        ),
     ),
     ToolSpec(
         name="create_note",
@@ -133,8 +153,9 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
             "markdown. `description` is an optional one- or two-sentence summary "
             "(max 500 chars). `folder` is a slash-separated path that nests folders "
             'implicitly (e.g. "Programming/Rust"); omit for a root-level note. '
-            "`visibility` defaults to PROTECTED. Returns the new note's id and "
-            "metadata."
+            "`visibility` defaults to PROTECTED. `language` is the language it is "
+            "written in (en, uk or cs), guessed from the text when omitted. Returns "
+            "the new note's id and metadata."
         ),
         input_schema=_object(
             {
@@ -160,6 +181,7 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                     ),
                 },
                 "visibility": _VISIBILITY,
+                "language": {**_LANGUAGE, "description": "Language it is written in."},
             },
             ["title"],
         ),
@@ -170,7 +192,10 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
             "Update a note by id. Any provided field is set; omitted fields are "
             "left unchanged. Pass `folder: null` or `description: null` to clear "
             "those fields. Returns the updated note. Errors if the id is not "
-            "found, soft-deleted, or refers to a PRIVATE note owned by another user."
+            "found, soft-deleted, or refers to a PRIVATE note owned by another user. "
+            "Edits the note as written; a version in another language is written "
+            "with set_translation. `language` corrects the language the note is "
+            "written in."
         ),
         input_schema=_object(
             {
@@ -193,6 +218,10 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                     "description": "New folder path, or null to move to root.",
                 },
                 "visibility": _VISIBILITY,
+                "language": {
+                    **_LANGUAGE,
+                    "description": "The language the note is written in.",
+                },
             },
             ["id"],
         ),
@@ -207,12 +236,61 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         ),
         input_schema=_object({"id": _NOTE_ID}, ["id"]),
     ),
+    ToolSpec(
+        name="set_translation",
+        description=(
+            "Write a note's version in another language — new, or replacing the "
+            "one there is. `title` is required; `content` is the markdown in "
+            "that language, `description` an optional summary. Folder, "
+            "visibility and sharing stay the note's. A reader whose interface is "
+            "in that language is shown this version; anyone else the original. "
+            "Errors in the note's own language (edit that with update_note). "
+            "Returns the version's id, language, title and every language the "
+            "note now has."
+        ),
+        input_schema=_object(
+            {
+                "id": _NOTE_ID,
+                "language": {**_LANGUAGE, "description": "(required) Its language."},
+                "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "(required) Title in that language.",
+                },
+                "content": {
+                    "type": "string",
+                    "description": "Markdown body in that language.",
+                },
+                "description": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "Short summary in that language.",
+                },
+            },
+            ["id", "language", "title"],
+        ),
+    ),
+    ToolSpec(
+        name="delete_translation",
+        description=(
+            "Remove a note's version in one language; the note and its other "
+            "versions stay. Errors if the note or that version is not there."
+        ),
+        input_schema=_object(
+            {
+                "id": _NOTE_ID,
+                "language": {**_LANGUAGE, "description": "(required) Its language."},
+            },
+            ["id", "language"],
+        ),
+    ),
 )
 
 
 # ── Arguments ────────────────────────────────────────────────────────────────
 
 VisibilityName = Literal["PRIVATE", "PROTECTED", "PUBLIC"]
+LanguageName = Literal["en", "uk", "cs"]
 
 
 class _Arguments(BaseModel):
@@ -247,12 +325,30 @@ class NoteIdArguments(_Arguments):
     id: StrictStr
 
 
+class GetNoteArguments(NoteIdArguments):
+    language: LanguageName | None = None
+
+
+class TranslationArguments(_Arguments):
+    id: StrictStr
+    language: LanguageName
+    title: StrictStr = Field(min_length=1)
+    content: StrictStr | None = None
+    description: StrictStr | None = Field(default=None, max_length=500)
+
+
+class TranslationIdArguments(_Arguments):
+    id: StrictStr
+    language: LanguageName
+
+
 class CreateNoteArguments(_Arguments):
     title: StrictStr = Field(min_length=1)
     content: StrictStr | None = None
     description: StrictStr | None = Field(default=None, max_length=500)
     folder: StrictStr | None = None
     visibility: VisibilityName | None = None
+    language: LanguageName | None = None
 
 
 class UpdateNoteArguments(_Arguments):
@@ -264,6 +360,7 @@ class UpdateNoteArguments(_Arguments):
     description: StrictStr | None = Field(default=None, max_length=500)
     folder: StrictStr | None = None
     visibility: VisibilityName | None = None
+    language: LanguageName | None = None
 
     def given(self, name: str) -> Any:
         return getattr(self, name) if name in self.model_fields_set else UNSET
@@ -281,6 +378,8 @@ class VaultTools:
     create_note: CreateNoteUseCase
     update_note: UpdateNoteUseCase
     delete_note: DeleteNoteUseCase
+    save_translation: SaveTranslationUseCase
+    delete_translation: DeleteTranslationUseCase
 
 
 class ToolCallRefused(Exception):
@@ -305,7 +404,7 @@ async def call_tool(
             )
         if name == "get_note":
             return await _get_note(
-                NoteIdArguments.model_validate(given), user_id, vault
+                GetNoteArguments.model_validate(given), user_id, vault
             )
         if name == "create_note":
             return await _create_note(
@@ -318,6 +417,14 @@ async def call_tool(
         if name == "delete_note":
             return await _delete_note(
                 NoteIdArguments.model_validate(given), user_id, vault
+            )
+        if name == "set_translation":
+            return await _set_translation(
+                TranslationArguments.model_validate(given), user_id, vault
+            )
+        if name == "delete_translation":
+            return await _delete_translation(
+                TranslationIdArguments.model_validate(given), user_id, vault
             )
     except ValidationError as invalid:
         problems = "; ".join(
@@ -357,6 +464,7 @@ async def _list_notes(args: ListNotesArguments, user_id: str, vault: VaultTools)
                 "hasContent": len(note.content) > 0,
                 "snippet": make_excerpts(note.content, args.query),
                 "updatedAt": iso(note.updated_at),
+                "languages": list(note.languages),
             }
             for note in page.items
         ],
@@ -365,10 +473,10 @@ async def _list_notes(args: ListNotesArguments, user_id: str, vault: VaultTools)
     }
 
 
-async def _get_note(args: NoteIdArguments, user_id: str, vault: VaultTools) -> Any:
+async def _get_note(args: GetNoteArguments, user_id: str, vault: VaultTools) -> Any:
     try:
         note = await vault.read_note.execute(
-            ReadNoteCommand(viewer=user_id, key=args.id)
+            ReadNoteCommand(viewer=user_id, key=args.id, language=args.language)
         )
     except NoteNotFound:
         return NOT_FOUND
@@ -383,6 +491,9 @@ async def _get_note(args: NoteIdArguments, user_id: str, vault: VaultTools) -> A
         "is_shared": note.is_shared,
         "created_at": iso(note.created_at),
         "updated_at": iso(note.updated_at),
+        "language": note.language,
+        "original_language": note.original_language,
+        "languages": list(note.languages),
     }
 
 
@@ -398,6 +509,7 @@ async def _create_note(
                 folder=args.folder,
                 description=args.description,
                 visibility=Visibility(args.visibility or "PROTECTED"),
+                language=args.language,
             )
         )
     except TitleRequired:
@@ -410,6 +522,7 @@ async def _create_note(
         "visibility": note.visibility.value,
         "created_at": iso(note.created_at),
         "updated_at": iso(note.updated_at),
+        "language": note.language,
     }
 
 
@@ -427,12 +540,15 @@ async def _update_note(
                 folder=args.given("folder"),
                 description=args.given("description"),
                 visibility=UNSET if visibility is UNSET else Visibility(visibility),
+                language=args.given("language"),
             )
         )
     except NoteNotFound:
         return NOT_FOUND
     except TitleRequired:
         return TITLE_REQUIRED
+    except LanguageTaken as taken:
+        return {"error": taken.message}
     return {
         "id": note.id,
         "title": note.title,
@@ -447,6 +563,50 @@ async def _delete_note(args: NoteIdArguments, user_id: str, vault: VaultTools) -
     try:
         deleted = await vault.delete_note.execute(
             DeleteNoteCommand(viewer=user_id, key=args.id)
+        )
+    except NoteNotFound:
+        return NOT_FOUND
+    return {"deleted": deleted}
+
+
+async def _set_translation(
+    args: TranslationArguments, user_id: str, vault: VaultTools
+) -> Any:
+    try:
+        note = await vault.save_translation.execute(
+            SaveTranslationCommand(
+                viewer=user_id,
+                key=args.id,
+                language=args.language,
+                title=args.title,
+                content=args.content or "",
+                description=args.description,
+            )
+        )
+    except NoteNotFound:
+        return NOT_FOUND
+    except TitleRequired:
+        return TITLE_REQUIRED
+    except LanguageTaken as taken:
+        return {"error": f"{taken.message}; edit it with update_note"}
+    return {
+        "id": note.id,
+        "language": note.language,
+        "title": note.title,
+        "description": note.description,
+        "updated_at": iso(note.updated_at),
+        "languages": list(note.languages),
+    }
+
+
+async def _delete_translation(
+    args: TranslationIdArguments, user_id: str, vault: VaultTools
+) -> Any:
+    try:
+        deleted = await vault.delete_translation.execute(
+            DeleteTranslationCommand(
+                viewer=user_id, key=args.id, language=args.language
+            )
         )
     except NoteNotFound:
         return NOT_FOUND

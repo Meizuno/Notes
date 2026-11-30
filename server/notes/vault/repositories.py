@@ -1,10 +1,11 @@
 import re
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Final
 
 import asyncpg
 
-from notes.vault.exceptions import SlugTaken
+from notes.vault.exceptions import LanguageTaken, SlugTaken
 from notes.vault.models import (
     Criteria,
     Note,
@@ -14,6 +15,7 @@ from notes.vault.models import (
     NotePage,
     NoteSummary,
     Term,
+    TranslationDraft,
     Visibility,
     parse_search,
 )
@@ -30,16 +32,27 @@ _UUID: Final = re.compile(
 # follow the session's time zone.
 _NOW: Final = "(now() AT TIME ZONE 'UTC')"
 
+# The languages a note has translations in, beside its own.
+_TRANSLATED: Final = (
+    "ARRAY(SELECT t.language FROM note_translations t"
+    " WHERE t.note_id = {note}.id ORDER BY t.language)"
+)
+
 _NOTE_COLUMNS: Final = (
     "id::text AS id, slug, title, folder, description, content,"
-    " visibility::text AS visibility, is_shared, created_at, updated_at"
+    " visibility::text AS visibility, is_shared, created_at, updated_at,"
+    f" language, {_TRANSLATED.format(note='notes')} AS translations"
 )
-# A page of a list, read through the hits it was cut from (`n`).
+_TRANSLATION_COLUMNS: Final = "title, description, content, updated_at"
+# A page of a list, read through the hits it was cut from (`n`), each note in
+# the version the reader would rather read (`p`) when it has one.
 _PAGE_COLUMNS: Final = (
-    "n.id::text AS id, n.slug, n.title, n.folder, n.content,"
-    " n.visibility::text AS visibility, n.updated_at"
+    "n.id::text AS id, n.slug, coalesce(p.title, n.title) AS title, n.folder,"
+    " coalesce(p.content, n.content) AS content,"
+    " n.visibility::text AS visibility, n.updated_at,"
+    f" ARRAY[n.language] || {_TRANSLATED.format(note='n')} AS languages"
 )
-_SUMMARY_COLUMNS: Final = "id::text AS id, slug, title, folder, created_at, updated_at"
+
 
 
 class Params:
@@ -51,6 +64,18 @@ class Params:
     def add(self, value: object) -> str:
         self.values.append(value)
         return f"${len(self.values)}"
+
+
+def shown_title(language: str | None, params: Params) -> str:
+    """A note's title in `language` where it has a version in it, else its
+    own — for a statement over `notes`."""
+    if language is None:
+        return "title"
+    return (
+        "coalesce((SELECT p.title FROM note_translations p"
+        f" WHERE p.note_id = notes.id AND p.language = {params.add(language)}),"
+        " title)"
+    )
 
 
 # ── The WHERE builder ────────────────────────────────────────────────────────
@@ -134,15 +159,16 @@ def search_match(terms: Sequence[Term], params: Params, *, words: bool) -> str:
     return f"({' AND '.join(clauses)})"
 
 
-def title_rank(terms: Sequence[Term], params: Params) -> str:
-    """How much of a search the title holds: 3 every term, 1 some, 0 none.
-    Results go best first, and newest first within a rank."""
+def title_rank(terms: Sequence[Term], params: Params, title: str = "title") -> str:
+    """How much of a search the title holds — the title the reader is shown:
+    3 every term, 1 some, 0 none. Results go best first, and newest first
+    within a rank."""
     if not terms:
         return "0"
     patterns = params.add([_anywhere(term.text) for term in terms])
     return (
-        f"((title ILIKE ALL ({patterns}::text[]))::int * 2"
-        f" + (title ILIKE ANY ({patterns}::text[]))::int)"
+        f"(({title} ILIKE ALL ({patterns}::text[]))::int * 2"
+        f" + ({title} ILIKE ANY ({patterns}::text[]))::int)"
     )
 
 
@@ -165,7 +191,13 @@ def criteria_match(
     clauses = [visible_to(viewer, params)]
     terms = parse_search(criteria.search)
     if terms:
-        clauses.append(search_match(terms, params, words=words))
+        # Any version of the note may hold the words: the original, or one of
+        # its translations. Each side is answered from its own index.
+        own = search_match(terms, params, words=words)
+        clauses.append(
+            f"id IN (SELECT id FROM notes WHERE {own}"
+            f" UNION SELECT note_id FROM note_translations WHERE {own})"
+        )
     if criteria.folder:
         clauses.append(folder_match(criteria.folder, params))
     return " AND ".join(clauses)
@@ -186,6 +218,9 @@ def _to_note(row: asyncpg.Record) -> Note:
         is_shared=row["is_shared"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        language=row["language"],
+        original_language=row["language"],
+        languages=(row["language"], *row["translations"]),
     )
 
 
@@ -198,6 +233,7 @@ def _to_item(row: asyncpg.Record) -> NoteListItem:
         content=row["content"],
         visibility=Visibility(row["visibility"]),
         updated_at=row["updated_at"],
+        languages=tuple(row["languages"]),
     )
 
 
@@ -236,10 +272,18 @@ class SqlNoteRepository:
         # of a match is never read just to be counted.
         params = Params()
         where = criteria_match(viewer, criteria, params, words=words)
-        rank = title_rank(parse_search(criteria.search), params)
+        terms = parse_search(criteria.search)
+        # Only a search is ranked; the shown title's parameter is added only
+        # when the statement will use it, or Postgres cannot type it.
+        rank = (
+            title_rank(terms, params, shown_title(criteria.language, params))
+            if terms
+            else "0"
+        )
         page = f"OFFSET {params.add(criteria.offset)}"
         if criteria.limit is not None:
             page = f"LIMIT {params.add(criteria.limit)} {page}"
+        preferred = params.add(criteria.language)
         rows = await self._connection.fetch(
             "WITH hits AS ("
             f"SELECT id, {rank} AS title_rank, updated_at,"
@@ -248,6 +292,8 @@ class SqlNoteRepository:
             f" ORDER BY title_rank DESC, updated_at DESC, id {page})"
             f" SELECT {_PAGE_COLUMNS}, hits.total"
             " FROM hits JOIN notes n ON n.id = hits.id"
+            " LEFT JOIN note_translations p"
+            f" ON p.note_id = n.id AND p.language = {preferred}::text"
             " ORDER BY hits.title_rank DESC, hits.updated_at DESC, hits.id",
             *params.values,
         )
@@ -266,17 +312,26 @@ class SqlNoteRepository:
             total = 0
         return NotePage(items=[_to_item(row) for row in rows], total=total)
 
-    async def outline(self, viewer: str | None) -> list[NoteSummary]:
+    async def outline(
+        self, viewer: str | None, language: str | None = None
+    ) -> list[NoteSummary]:
         params = Params()
+        title = shown_title(language, params)
         rows = await self._connection.fetch(
-            f"SELECT {_SUMMARY_COLUMNS} FROM notes WHERE {visible_to(viewer, params)}"
+            f"SELECT id::text AS id, slug, {title} AS title, folder, created_at,"
+            f" updated_at FROM notes WHERE {visible_to(viewer, params)}"
             " ORDER BY created_at, id",
             *params.values,
         )
         return [_to_summary(row) for row in rows]
 
     async def find(
-        self, viewer: str | None, key: str, *, by_link: bool = False
+        self,
+        viewer: str | None,
+        key: str,
+        *,
+        by_link: bool = False,
+        language: str | None = None,
     ) -> Note | None:
         params = Params()
         scope = visible_to(viewer, params, by_link=by_link)
@@ -285,7 +340,29 @@ class SqlNoteRepository:
             f"SELECT {_NOTE_COLUMNS} FROM notes WHERE {scope} AND {match} LIMIT 1",
             *params.values,
         )
-        return _to_note(row) if row else None
+        if row is None:
+            return None
+        note = _to_note(row)
+        if language is None or language == note.language:
+            return note
+        if language not in note.languages:
+            return note
+        version = await self._connection.fetchrow(
+            f"SELECT {_TRANSLATION_COLUMNS} FROM note_translations"
+            " WHERE note_id = $1::uuid AND language = $2",
+            note.id,
+            language,
+        )
+        if version is None:  # removed between the two reads
+            return note
+        return replace(
+            note,
+            title=version["title"],
+            description=version["description"],
+            content=version["content"],
+            updated_at=version["updated_at"],
+            language=language,
+        )
 
     async def slug_taken(self, slug: str) -> bool:
         taken: bool = await self._connection.fetchval(
@@ -299,9 +376,9 @@ class SqlNoteRepository:
                 f"""
                 INSERT INTO notes (id, slug, user_id, title, folder,
                                    description, content, visibility, is_shared,
-                                   created_at, updated_at)
+                                   language, created_at, updated_at)
                 VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6,
-                        $7::note_visibility, $8, {_NOW}, {_NOW})
+                        $7::note_visibility, $8, $9, {_NOW}, {_NOW})
                 RETURNING {_NOTE_COLUMNS}
                 """,
                 slug,
@@ -312,6 +389,7 @@ class SqlNoteRepository:
                 draft.content,
                 draft.visibility.value,
                 draft.is_shared,
+                draft.language,
             )
         except asyncpg.UniqueViolationError as taken:
             if taken.constraint_name == "notes_slug_key":
@@ -330,6 +408,16 @@ class SqlNoteRepository:
                 sets.append(f"{column} = {params.add(value)}")
         sets.append(f"updated_at = {_NOW}")
         scope = visible_to(viewer, params)
+        # The note's own language may not become one it has a translation in:
+        # two versions in one language would leave a reader with no way to
+        # tell which they were shown.
+        clash = ""
+        if isinstance(changes.language, str):
+            clash = (
+                " AND NOT EXISTS (SELECT 1 FROM note_translations t"
+                " WHERE t.note_id = notes.id"
+                f" AND t.language = {params.add(changes.language)})"
+            )
         # Resolved and written in one statement, with the scope checked again
         # on the row being written: a note soft-deleted between the two halves
         # is not updated.
@@ -338,12 +426,56 @@ class SqlNoteRepository:
             UPDATE notes SET {", ".join(sets)}
             WHERE id = (SELECT id FROM notes WHERE {scope} AND {key_match(key, params)}
                         LIMIT 1)
-              AND {scope}
+              AND {scope}{clash}
             RETURNING {_NOTE_COLUMNS}
             """,
             *params.values,
         )
-        return _to_note(row) if row else None
+        if row is not None:
+            return _to_note(row)
+        if clash and await self.find(viewer, key) is not None:
+            raise LanguageTaken(f"The note already has a version in {changes.language}")
+        return None
+
+    async def save_translation(
+        self, viewer: str, key: str, draft: TranslationDraft
+    ) -> Note | None:
+        note = await self.find(viewer, key)
+        if note is None:
+            return None
+        if draft.language == note.original_language:
+            raise LanguageTaken(f"The note is written in {draft.language}")
+        await self._connection.execute(
+            f"""
+            INSERT INTO note_translations (note_id, language, title, description,
+                                           content, created_at, updated_at)
+            VALUES ($1::uuid, $2, $3, $4, $5, {_NOW}, {_NOW})
+            ON CONFLICT (note_id, language) DO UPDATE
+               SET title = EXCLUDED.title, description = EXCLUDED.description,
+                   content = EXCLUDED.content, updated_at = EXCLUDED.updated_at
+            """,
+            note.id,
+            draft.language,
+            draft.title,
+            draft.description,
+            draft.content,
+        )
+        return await self.find(viewer, note.id, language=draft.language)
+
+    async def delete_translation(self, viewer: str, key: str, language: str) -> bool:
+        params = Params()
+        scope = visible_to(viewer, params)
+        match = key_match(key, params)
+        deleted = await self._connection.fetchval(
+            f"""
+            DELETE FROM note_translations
+            WHERE language = {params.add(language)}
+              AND note_id = (SELECT id FROM notes WHERE {scope} AND {match} LIMIT 1)
+            RETURNING note_id
+            """,
+            *params.values,
+        )
+        return deleted is not None
 
     async def soft_delete(self, viewer: str, key: str) -> bool:
         params = Params()

@@ -14,6 +14,9 @@ export const VISIBILITY_VALUES: readonly Visibility[] = ["PRIVATE", "PROTECTED",
  * One note, as GET/POST /api/notes and GET/PUT /api/notes/{key} return it (the
  * server's NoteRow projection — never user_id or is_deleted).
  */
+/** A language a note, or a version of one, can be in: the interface's. */
+export type Language = "en" | "uk" | "cs";
+
 export interface Note {
   id: string;
   slug: string;
@@ -26,6 +29,19 @@ export interface Note {
   is_shared: boolean;
   created_at: string;
   updated_at: string;
+  /** The version this is: title, description, content and updated_at are its. */
+  language: Language;
+  /** The language the note was written in. */
+  original_language: Language;
+  /** Every language it can be read in, the original's first. */
+  languages: Language[];
+}
+
+/** PUT /api/notes/{key}/translations/{language}: the version in it. */
+export interface TranslationInput {
+  title: string;
+  content: string;
+  description: string | null;
 }
 
 /** POST /api/notes. Only `title` is required; the server fills the rest. */
@@ -36,6 +52,8 @@ export interface CreateNoteInput {
   description?: string | null;
   visibility?: Visibility;
   is_shared?: boolean;
+  /** Guessed from the text by the server when left out. */
+  language?: Language;
 }
 
 /** PUT /api/notes/{key}. A key left out is left unchanged. */
@@ -46,6 +64,8 @@ export interface UpdateNoteInput {
   description?: string | null;
   visibility?: Visibility;
   is_shared?: boolean;
+  /** The original's language; a translation has its own endpoint. */
+  language?: Language;
 }
 
 /** DELETE /api/notes/{key} — echoes the key it was given. */

@@ -20,6 +20,8 @@ class CreateNoteCommand:
     description: str | None = None
     visibility: Visibility = Visibility.PROTECTED
     is_shared: bool = False
+    # The language it is written in; guessed from the text when not said.
+    language: str | None = None
 
 
 class CreateNoteUseCase:
@@ -40,6 +42,7 @@ class CreateNoteUseCase:
             description=command.description,
             visibility=command.visibility,
             is_shared=command.is_shared,
+            language=command.language,
         )
         for attempt in range(SLUG_ATTEMPTS):
             slug = await self.unique_slug(draft.title)

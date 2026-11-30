@@ -25,6 +25,20 @@ class TitleRequired(InvalidNote):
     `{"error": "Title is required"}`, as the Nuxt tools did."""
 
 
+class LanguageNotSupported(InvalidNote):
+    """A language no note can be in: not one of models.LANGUAGES."""
+
+
+class LanguageTaken(DomainError):
+    """A version in a language the note already has one in another way: a
+    translation into the note's own language, or the note's language changed
+    to one it has a translation in. Saying which is the caller's job."""
+
+    code = "language_taken"
+    status = 409
+    status_message = "Conflict"
+
+
 class SlugTaken(DomainError):
     """The slug the INSERT tried was taken by a concurrent create between the
     check and the write. CreateNoteUseCase catches it and tries the next."""

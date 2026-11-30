@@ -7,6 +7,7 @@ import { watch } from "vue";
 import { useRoute } from "vue-router";
 
 import { useSidebar } from "../composables/useSidebar";
+import { t } from "../lib/i18n";
 import BrandMark from "./BrandMark.vue";
 import VaultNav from "./VaultNav.vue";
 
@@ -20,7 +21,7 @@ watch(
 </script>
 
 <template>
-  <aside class="hidden lg:sticky lg:top-[calc(var(--app-header)+1.5rem)] lg:block lg:self-start" aria-label="Notes">
+  <aside class="hidden lg:sticky lg:top-[calc(var(--app-header)+1.5rem)] lg:block lg:self-start" :aria-label="t('nav.label')">
     <div class="surface h-[calc(100dvh-var(--app-header)-3rem)] overflow-hidden">
       <VaultNav />
     </div>
@@ -29,8 +30,8 @@ watch(
   <USlideover
     v-model:open="open"
     side="left"
-    title="Notes"
-    description="Search and browse the vault"
+    :title="t('nav.label')"
+    :description="t('nav.description')"
     :ui="{
       content: 'max-w-[21rem] rounded-e-[1.75rem]',
       header: 'min-h-0 border-0 px-4 pt-4 pb-0 sm:px-4',

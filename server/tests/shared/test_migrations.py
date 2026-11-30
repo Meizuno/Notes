@@ -19,7 +19,7 @@ pytestmark = pytest.mark.usefixtures("pool")
 
 PRISMA = Path(__file__).resolve().parents[1] / "fixtures" / "prisma"
 
-LATEST = 3
+LATEST = 4
 
 # `\d+ notes` of the production copy, as information_schema reads it.
 EXPECTED_COLUMNS = [
@@ -43,8 +43,11 @@ def _index(name: str, method: str, column: str, *, unique: bool = False) -> str:
     return f"CREATE {kind} {name} ON public.notes USING {method} ({column})"
 
 
-# What 000003 adds to the notes table: the full-text search vector.
+# What later migrations add to the notes table: 000003 the full-text search
+# vector, 000004 the language a note is written in.
 SEARCH_COLUMN = ("search_vector", "tsvector", None, None, "YES", None)
+LANGUAGE_COLUMN = ("language", "text", None, None, "NO", "'en'::text")
+ADDED_COLUMNS = [SEARCH_COLUMN, LANGUAGE_COLUMN]
 
 
 def _with_search(indexes: dict[str, str]) -> dict[str, str]:
@@ -120,7 +123,7 @@ async def _fresh_schema(pool: asyncpg.Pool) -> None:
 class TestTheBaseline:
     async def test_builds_the_prisma_table_and_its_search_vector(self, pool):
         columns, indexes, enum, extension = await _catalog(pool)
-        assert columns == [*EXPECTED_COLUMNS, SEARCH_COLUMN]
+        assert columns == [*EXPECTED_COLUMNS, *ADDED_COLUMNS]
         assert indexes == _with_search(EXPECTED_INDEXES)
         assert enum == "PRIVATE,PROTECTED,PUBLIC"
         assert extension == 1
@@ -151,7 +154,7 @@ class TestTheBaseline:
         assert await migrate(pool, MIGRATIONS_DIR) == LATEST
 
         columns, indexes, *rest = await _catalog(pool)
-        assert columns == [*before_columns, SEARCH_COLUMN]
+        assert columns == [*before_columns, *ADDED_COLUMNS]
         assert indexes == _with_search(before_indexes)
         assert rest == list(before[2:])
         assert await pool.fetch(rows) == rows_before
@@ -166,6 +169,30 @@ class TestTheBaseline:
         # The Prisma-made table is what the baseline would have made.
         assert before[0] == EXPECTED_COLUMNS
         assert before[1] == EXPECTED_INDEXES
+
+    async def test_the_notes_found_are_given_the_language_they_look_like(
+        self, pool
+    ):
+        await _fresh_schema(pool)
+        for path in sorted(PRISMA.glob("*.sql")):
+            await pool.execute(path.read_text(encoding="utf-8"))
+        await pool.execute(
+            """
+            INSERT INTO notes (id, slug, user_id, title, content)
+            VALUES (gen_random_uuid(), 'ua', 'u', 'Нотатка', 'Текст та kubectl apply'),
+                   (gen_random_uuid(), 'cz', 'u', 'Poznámka', 'Čeština má háčky ř'),
+                   (gen_random_uuid(), 'en', 'u', 'Note', 'Plain English')
+            """
+        )
+
+        await migrate(pool, MIGRATIONS_DIR)
+
+        found = await pool.fetch("SELECT slug, language FROM notes ORDER BY slug")
+        assert [(r["slug"], r["language"]) for r in found] == [
+            ("cz", "cs"),
+            ("en", "en"),
+            ("ua", "uk"),
+        ]
 
     async def test_running_it_twice_by_hand_is_harmless(self, pool):
         sql = (MIGRATIONS_DIR / "000001_notes.up.sql").read_text(encoding="utf-8")

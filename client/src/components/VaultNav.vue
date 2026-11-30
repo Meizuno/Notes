@@ -8,6 +8,7 @@ import { RouterLink } from "vue-router";
 
 import { useSearch } from "../composables/useSearch";
 import { useVault } from "../composables/useVault";
+import { plural, t } from "../lib/i18n";
 import { markMatches, plainSnippet } from "../lib/search-marks";
 import AppFooter from "./AppFooter.vue";
 import HomeTreeView from "./HomeTreeView.vue";
@@ -22,8 +23,8 @@ const hrefOf = (id: string) => `/${slugs.value.get(id) ?? id}`;
 
 const searchingFor = computed(() => query.value.trim());
 const summary = computed(() => {
-  if (searching.value) return "Searching…";
-  return `${total.value} ${total.value === 1 ? "note" : "notes"}`;
+  if (searching.value) return t("search.searching");
+  return plural("search.found", total.value);
 });
 
 const input = useTemplateRef<{ inputRef?: HTMLInputElement | null }>("input");
@@ -43,8 +44,8 @@ function onKeydown(e: KeyboardEvent) {
         ref="input"
         v-model="query"
         icon="i-lucide-search"
-        placeholder="Search notes"
-        aria-label="Search notes"
+        :placeholder="t('search.placeholder')"
+        :aria-label="t('search.placeholder')"
         variant="soft"
         size="lg"
         class="w-full"
@@ -57,7 +58,7 @@ function onKeydown(e: KeyboardEvent) {
             size="xs"
             variant="link"
             color="neutral"
-            aria-label="Clear search"
+            :aria-label="t('search.clear')"
             @click="clear"
           />
           <UKbd v-else value="/" class="hidden lg:inline-flex" />
@@ -100,7 +101,7 @@ function onKeydown(e: KeyboardEvent) {
         </ul>
         <div v-else-if="!searching" class="flex flex-col items-center gap-2 px-4 py-10 text-center">
           <UIcon name="i-lucide-search-x" class="size-8 text-dimmed" />
-          <p class="text-sm text-muted">Nothing matches “{{ searchingFor }}”.</p>
+          <p class="text-sm text-muted">{{ t("search.nothing", { query: searchingFor }) }}</p>
         </div>
       </template>
       <HomeTreeView v-else />

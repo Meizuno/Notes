@@ -15,6 +15,7 @@ import { useRouter } from "vue-router";
 
 import { useVault } from "../composables/useVault";
 import { api } from "../lib/api";
+import { t } from "../lib/i18n";
 import type { GraphNode } from "../lib/types";
 
 // Force-directed graph view of the entire vault. Each note node connects to
@@ -607,7 +608,7 @@ onBeforeUnmount(() => {
     <ul
       v-if="legend.length"
       class="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-1.5"
-      aria-label="Folders"
+      :aria-label="t('graph.folders')"
     >
       <li
         v-for="item in legend"
@@ -625,16 +626,16 @@ onBeforeUnmount(() => {
       @pointerdown.stop
       @wheel.stop
     >
-      <UButton icon="i-lucide-plus" variant="ghost" color="neutral" size="sm" aria-label="Zoom in" @click="zoomBy(1.3)" />
-      <UButton icon="i-lucide-minus" variant="ghost" color="neutral" size="sm" aria-label="Zoom out" @click="zoomBy(1 / 1.3)" />
-      <UButton icon="i-lucide-maximize" variant="ghost" color="neutral" size="sm" aria-label="Fit the graph" @click="refit" />
+      <UButton icon="i-lucide-plus" variant="ghost" color="neutral" size="sm" :aria-label="t('graph.zoomIn')" @click="zoomBy(1.3)" />
+      <UButton icon="i-lucide-minus" variant="ghost" color="neutral" size="sm" :aria-label="t('graph.zoomOut')" @click="zoomBy(1 / 1.3)" />
+      <UButton icon="i-lucide-maximize" variant="ghost" color="neutral" size="sm" :aria-label="t('graph.fit')" @click="refit" />
     </div>
 
     <div v-if="loaded && !nodes.length" class="absolute inset-0 grid place-items-center">
       <div class="flex flex-col items-center gap-3 text-center px-4">
         <UIcon name="i-lucide-network" class="size-10 text-dimmed" />
-        <p class="text-sm text-muted">No notes yet</p>
-        <UButton to="/new" icon="i-lucide-plus" label="Create your first note" size="sm" color="primary" />
+        <p class="text-sm text-muted">{{ t("tree.empty") }}</p>
+        <UButton to="/new" icon="i-lucide-plus" :label="t('tree.createFirst')" size="sm" color="primary" />
       </div>
     </div>
   </div>

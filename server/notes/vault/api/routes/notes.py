@@ -2,7 +2,7 @@ from collections.abc import AsyncIterator
 from typing import Annotated
 
 import orjson
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import Response, StreamingResponse
 
 from notes.auth.api.security import get_viewer, signed_in
@@ -10,17 +10,22 @@ from notes.shared.text import iso
 from notes.vault.api.dependencies import (
     get_create_note_use_case,
     get_delete_note_use_case,
+    get_delete_translation_use_case,
+    get_language,
     get_list_notes_use_case,
     get_read_note_use_case,
     get_read_tree_use_case,
+    get_save_translation_use_case,
     get_update_note_use_case,
 )
 from notes.vault.api.schemas import (
     DeletedResponse,
+    LanguageName,
     ListNotesQuery,
     NoteCreate,
     NoteResponse,
     NoteUpdate,
+    TranslationBody,
     tree_json,
     visibility_of,
 )
@@ -30,6 +35,12 @@ from notes.vault.use_cases.delete_note import DeleteNoteCommand, DeleteNoteUseCa
 from notes.vault.use_cases.list_notes import ListNotesCommand, ListNotesUseCase
 from notes.vault.use_cases.read_note import ReadNoteCommand, ReadNoteUseCase
 from notes.vault.use_cases.read_tree import ReadTreeCommand, ReadTreeUseCase
+from notes.vault.use_cases.translate_note import (
+    DeleteTranslationCommand,
+    DeleteTranslationUseCase,
+    SaveTranslationCommand,
+    SaveTranslationUseCase,
+)
 from notes.vault.use_cases.update_note import UpdateNoteCommand, UpdateNoteUseCase
 
 router = APIRouter(prefix="/notes", tags=["notes"])
@@ -46,6 +57,7 @@ NDJSON_HEADERS = {
 async def list_notes(
     query: Annotated[ListNotesQuery, Query()],
     viewer: str | None = Depends(get_viewer),
+    language: str | None = Depends(get_language),
     list_notes: ListNotesUseCase = Depends(get_list_notes_use_case),
 ) -> StreamingResponse:
     """The note list, streamed as NDJSON:
@@ -57,7 +69,8 @@ async def list_notes(
     Meta first, so the client can settle its loading state and pagination
     before cards begin; items newest-updated first, or for a search with
     title matches first (vault/repositories.py). Anonymous callers get
-    PUBLIC notes only.
+    PUBLIC notes only. Each note in the reader's language when it has a
+    version in it (dependencies.get_language).
     """
     page = await list_notes.execute(
         ListNotesCommand(
@@ -67,6 +80,7 @@ async def list_notes(
                 folder=query.folder,
                 limit=query.limit,
                 offset=query.offset,
+                language=language,
             ),
         )
     )
@@ -111,6 +125,7 @@ async def create_note(
             description=body.description,
             visibility=Visibility(body.visibility),
             is_shared=body.is_shared,
+            language=body.language,
         )
     )
     return NoteResponse.from_domain(note)
@@ -120,10 +135,12 @@ async def create_note(
 @router.get("/tree")
 async def read_tree(
     viewer: str | None = Depends(get_viewer),
+    language: str | None = Depends(get_language),
     read_tree: ReadTreeUseCase = Depends(get_read_tree_use_case),
 ) -> Response:
-    """Every visible note, oldest first: {id, slug, title, folder, created_at}."""
-    notes = await read_tree.execute(ReadTreeCommand(viewer))
+    """Every visible note, oldest first: {id, slug, title, folder, created_at},
+    titled in the reader's language where there is a version in it."""
+    notes = await read_tree.execute(ReadTreeCommand(viewer, language))
     return Response(tree_json(notes), media_type="application/json")
 
 
@@ -131,12 +148,16 @@ async def read_tree(
 async def read_note(
     key: str,
     viewer: str | None = Depends(get_viewer),
+    language: str | None = Depends(get_language),
     read: ReadNoteUseCase = Depends(get_read_note_use_case),
 ) -> NoteResponse:
     """By slug or UUID. No session needed: anonymous callers see PUBLIC notes
     and any note shared by link; anything else is 404, exactly as a missing
-    one is."""
-    note = await read.execute(ReadNoteCommand(viewer=viewer, key=key, by_link=True))
+    one is. In the reader's language when the note has a version in it —
+    `?lang=` asks for one — and as written otherwise."""
+    note = await read.execute(
+        ReadNoteCommand(viewer=viewer, key=key, by_link=True, language=language)
+    )
     return NoteResponse.from_domain(note)
 
 
@@ -157,9 +178,48 @@ async def update_note(
             description=body.given("description"),
             visibility=visibility_of(body.given("visibility")),
             is_shared=body.given("is_shared"),
+            language=body.given("language"),
         )
     )
     return NoteResponse.from_domain(note)
+
+
+@router.put("/{key}/translations/{language}")
+async def save_translation(
+    key: str,
+    language: Annotated[LanguageName, Path()],
+    body: TranslationBody,
+    viewer: str | None = Depends(get_viewer),
+    save: SaveTranslationUseCase = Depends(get_save_translation_use_case),
+) -> NoteResponse:
+    """The note's version in `language`, written new or over the old one;
+    answers with the note in that version. 409 language_taken in the note's
+    own language, which PUT /{key} edits."""
+    note = await save.execute(
+        SaveTranslationCommand(
+            viewer=signed_in(viewer),
+            key=key,
+            language=language,
+            title=body.title,
+            content=body.content,
+            description=body.description,
+        )
+    )
+    return NoteResponse.from_domain(note)
+
+
+@router.delete("/{key}/translations/{language}")
+async def delete_translation(
+    key: str,
+    language: Annotated[LanguageName, Path()],
+    viewer: str | None = Depends(get_viewer),
+    delete: DeleteTranslationUseCase = Depends(get_delete_translation_use_case),
+) -> DeletedResponse:
+    """Removes one version; the note and its others stay."""
+    deleted = await delete.execute(
+        DeleteTranslationCommand(viewer=signed_in(viewer), key=key, language=language)
+    )
+    return DeletedResponse(deleted=deleted)
 
 
 @router.delete("/{key}")

@@ -36,6 +36,9 @@ const NOTE: Note = {
   is_shared: true,
   created_at: "2026-01-01T00:00:00.000Z",
   updated_at: "2026-02-03T04:05:06.000Z",
+  language: "en",
+  original_language: "en",
+  languages: ["en"],
 };
 
 const TREE: TreeNote[] = [
@@ -148,7 +151,7 @@ describe("the app", () => {
     const crumbs = Array.from(main.querySelectorAll('nav[aria-label="Folder"] span'));
     expect(crumbs.map((c) => c.textContent?.trim())).toEqual(["Programming", "Languages"]);
     expect(main.textContent).toContain("Public");
-    expect(main.textContent).toContain("Updated February 3, 2026");
+    expect(main.textContent).toContain("Updated 3 February 2026");
     expect(document.title).toBe("First note");
     expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("index, follow");
 
