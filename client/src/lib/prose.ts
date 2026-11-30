@@ -48,7 +48,9 @@ export const PROSE = {
   // lib/chart.ts: a ```chart block, drawn. The box is a code block's, without
   // its fill, so the marks' surface-coloured rings and gaps match what is
   // behind them.
-  chart: "my-4 rounded-2xl border border-default px-3 pt-3 pb-2 sm:px-4 sm:pt-4 max-w-full min-w-0",
+  // not-italic: a chart inside a quote would take the quote's italics into
+  // every axis label and legend.
+  chart: "my-4 rounded-2xl border border-default px-3 pt-3 pb-2 sm:px-4 sm:pt-4 max-w-full min-w-0 not-italic",
   chartTitle: "mb-2 text-sm font-extrabold text-highlighted",
   // Axis text is drawn at 13 units of a 640-wide picture; below 440px it
   // would shrink past reading, so the picture scrolls instead, as a table does.
@@ -64,7 +66,7 @@ export const PROSE = {
   chartSwatch: "inline-block size-2.5 shrink-0 rounded-full bg-current",
   chartLegendValue: "tabular-nums text-dimmed",
   chartData: "mt-1 text-xs text-muted [&>summary]:w-fit [&>summary]:cursor-pointer [&>summary]:py-1 [&>summary:hover]:text-highlighted",
-  chartError: "my-4 rounded-2xl border border-error/30 bg-error/5 p-3 sm:p-4 text-sm *:last:mb-0",
+  chartError: "my-4 rounded-2xl border border-error/30 bg-error/5 p-3 sm:p-4 text-sm not-italic *:last:mb-0",
   chartErrorHeading: "flex items-center gap-1.5 font-bold text-error",
   chartErrorText: "mt-1 text-default",
   // The series colours, in order: main.css's --kb-chart-1…6, the primary
