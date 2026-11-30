@@ -64,6 +64,7 @@ Files outside the list above, each one idea too long for `models.py`:
 | `shared/text.py` | where JavaScript's string semantics are part of the contract |
 | `shared/api/seo.py`, `shared/api/spa.py` | the head and pre-render for crawlers; the page rules |
 | `shared/charts.py` | a `chart` fence, read by the client's rules, for the pre-render's table |
+| `shared/diagrams.py` | a `mermaid` fence, read by the client's rules, for the pre-render's list of links or messages |
 
 ---
 
@@ -266,10 +267,12 @@ route so the body is validated before the session, as the Nuxt handlers did.
 - **What a model is told about writing a note** is `mcp/guide.py`: the
   server's `instructions` at initialize (short, for a client that gives them
   to its model) and the `writing_guide` tool (whole, for any client — ai-chat
-  passes tools, not instructions). It states the chart syntax, folds, links
-  between notes and the HTML allowed; keep it in step with the client, which
-  draws them (a test holds the chart types, settings and series limit to
-  shared/charts.py, and the languages and statuses to vault/models.py).
+  passes tools, not instructions). It states the chart syntax, the mermaid
+  diagrams, folds, links between notes and the HTML allowed; keep it in step
+  with the client, which draws them (a test holds the chart types, settings
+  and series limit to shared/charts.py, the diagram types to
+  shared/diagrams.py's `MERMAID_KEYWORDS` — which another holds to the
+  client's list — and the languages and statuses to vault/models.py).
 - Slugs are fixed at creation and come from `vault/slugs.py`, which must keep
   giving `tests/vault/slug_cases.json`'s answers.
 

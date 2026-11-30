@@ -108,7 +108,8 @@ NUXT_DESCRIPTIONS = {
     ),
     "writing_guide": (
         "How to write a note's content in this vault: the Markdown it draws, chart "
-        "blocks (line, bar, area, pie, scatter from CSV), links between notes that "
+        "blocks (line, bar, area, pie, scatter from CSV), mermaid diagrams "
+        "(flowchart, sequence), links between notes that "
         "become backlinks, folding headings, tasks, the HTML allowed, and what "
         "tags, status and language are for. Read it before writing anything beyond "
         "plain text."
@@ -591,6 +592,26 @@ class TestTheWritingGuide:
         assert f"At most {MAX_SERIES} series" in WRITING_GUIDE
         for setting in ("type", "title", "unit", "stacked"):
             assert f"`{setting}" in WRITING_GUIDE
+
+    def test_says_the_diagrams_the_app_draws(self):
+        # The types the client draws are this constant (a test in
+        # tests/shared/test_diagrams.py holds the two together).
+        from notes.shared.diagrams import MERMAID_KEYWORDS
+
+        assert "```mermaid" in WRITING_GUIDE
+        assert "## Diagrams" in WRITING_GUIDE
+        for keyword in MERMAID_KEYWORDS:
+            assert f"`{keyword}`" in WRITING_GUIDE
+        assert "```mermaid diagrams" in INSTRUCTIONS
+        assert '"not supported yet"' in WRITING_GUIDE
+
+    def test_its_diagram_example_is_a_diagram(self):
+        from notes.shared.diagrams import read_diagram
+
+        example = WRITING_GUIDE.split("```mermaid\n", 1)[1].split("```", 1)[0]
+        diagram = read_diagram(example)
+        assert diagram is not None
+        assert diagram.lines[0] == "Write → Good?"
 
     def test_says_the_languages_and_statuses_a_note_takes(self):
         from notes.vault.models import LANGUAGES, STATUSES

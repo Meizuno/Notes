@@ -25,6 +25,7 @@ from markdown_it.utils import EnvType, OptionsDict
 from starlette.requests import Request
 
 from notes.shared.charts import Chart, is_chart_info, parse_chart
+from notes.shared.diagrams import Diagram, is_mermaid_info, read_diagram
 from notes.shared.text import iso
 from notes.vault.models import Note, NoteSummary, Visibility
 
@@ -168,6 +169,17 @@ def chart_table(chart: Chart) -> str:
     )
 
 
+def diagram_list(diagram: Diagram) -> str:
+    """A diagram as a crawler can read it: the text version the client shows
+    under the picture — a flowchart's links, a sequence's messages in order —
+    as a list, the title above it. Every word is the note's, so every word is
+    escaped."""
+    title = f"<p><strong>{escape(diagram.title)}</strong></p>" if diagram.title else ""
+    tag = "ol" if diagram.kind == "sequence" else "ul"
+    items = "".join(f"<li>{escape(line)}</li>" for line in diagram.lines)
+    return f"{title}<{tag}>{items}</{tag}>\n"
+
+
 def _fence(
     self: RendererHTML,
     tokens: Sequence[Token],
@@ -175,13 +187,18 @@ def _fence(
     options: OptionsDict,
     env: EnvType,
 ) -> str:
-    """A fenced block: a chart's table, or — for any other block, and for a
-    chart block that is not a chart — markdown-it's own code block."""
+    """A fenced block: a chart's table, a diagram's text version, or — for
+    any other block, and for a chart or a diagram the client would not draw
+    — markdown-it's own code block."""
     token = tokens[idx]
     if is_chart_info(token.info):
         chart = parse_chart(token.content)
         if chart is not None:
             return chart_table(chart)
+    if is_mermaid_info(token.info):
+        diagram = read_diagram(token.content)
+        if diagram is not None:
+            return diagram_list(diagram)
     return self.fence(tokens, idx, options, env)
 
 
