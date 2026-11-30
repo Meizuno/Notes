@@ -6,6 +6,7 @@ from typing import Any, cast
 
 import pytest
 
+from notes.mcp.guide import INSTRUCTIONS, WRITING_GUIDE
 from notes.mcp.tools import TOOL_SPECS, ToolCallRefused, VaultTools, call_tool
 from notes.vault.models import Visibility
 from notes.vault.use_cases.create_note import CreateNoteUseCase
@@ -104,6 +105,13 @@ NUXT_DESCRIPTIONS = {
         "words kept), ordered by title; items is empty when nothing links to the "
         "note. Errors if the id is not found or refers to a PRIVATE note owned by "
         "another user. Use get_note to read one of them in full."
+    ),
+    "writing_guide": (
+        "How to write a note's content in this vault: the Markdown it draws, chart "
+        "blocks (line, bar, area, pie, scatter from CSV), links between notes that "
+        "become backlinks, folding headings, tasks, the HTML allowed, and what "
+        "tags, status and language are for. Read it before writing anything beyond "
+        "plain text."
     ),
 }
 
@@ -339,6 +347,9 @@ class TestOverHttp:
             },
         )
         assert init["serverInfo"] == {"name": "notes", "version": "1.0.0"}
+        # What a client may give its model before any tool: where to read up.
+        assert init["instructions"] == INSTRUCTIONS
+        assert "writing_guide" in init["instructions"]
         tools = (await _rpc(client, "tools/list"))["tools"]
         assert [t["name"] for t in tools] == list(NUXT_DESCRIPTIONS)
         list_notes = tools[0]["inputSchema"]
@@ -559,3 +570,33 @@ class TestEveryCallIsTimed:
 
         assert result["content"][0]["text"] == "Internal error"
         assert _calls(client, tool="list_notes", outcome="failed") == 1
+
+
+class TestTheWritingGuide:
+    """What a model is told about writing a note: read out whole, and in step
+    with what the app draws."""
+
+    async def test_is_read_out_as_markdown(self, client):
+        await sign_in(client, "dev@example.com")
+        result = await _rpc(client, "tools/call", {"name": "writing_guide"})
+        (content,) = result["content"]
+        assert content["text"] == WRITING_GUIDE
+        assert content["text"].startswith("# Writing a note in Notes")
+
+    def test_says_the_charts_the_app_draws(self):
+        from notes.shared.charts import CHART_TYPES, MAX_SERIES
+
+        for chart_type in CHART_TYPES:
+            assert f"`{chart_type}`" in WRITING_GUIDE
+        assert f"At most {MAX_SERIES} series" in WRITING_GUIDE
+        for setting in ("type", "title", "unit", "stacked"):
+            assert f"`{setting}" in WRITING_GUIDE
+
+    def test_says_the_languages_and_statuses_a_note_takes(self):
+        from notes.vault.models import LANGUAGES, STATUSES
+
+        for value in (*LANGUAGES, *STATUSES):
+            assert f"`{value}`" in WRITING_GUIDE
+
+    def test_and_the_fold_marker_the_client_reads(self):
+        assert "<!-- collapsed -->" in WRITING_GUIDE

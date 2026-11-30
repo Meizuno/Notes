@@ -34,7 +34,8 @@ read, create, edit and delete notes.
   button for whoever may edit. ai-chat can translate through MCP
   (`set_translation`).
 - **ai-chat** reads and writes the vault through an MCP endpoint, with a
-  personal API token.
+  personal API token. Its `writing_guide` tool tells the model how to write a
+  note the app draws in full: charts, links between notes, folds, tags.
 
 The note-taking experience is inspired by **[Obsidian](https://obsidian.md)**.
 Where Obsidian is a local-first, single-user desktop app, this is a web,
