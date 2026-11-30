@@ -196,6 +196,23 @@ const uk: Messages = {
     summaryBy: "{type}: {series} за {label}",
     data: "Дані",
   },
+  tags: {
+    label: "Теги",
+    placeholder: "Додайте теги…",
+    heading: "Теги",
+    show: "Нотатки з тегом #{tag}",
+  },
+  status: {
+    label: "Статус",
+    none: "Без статусу",
+    draft: "Чернетка",
+    ready: "Готово",
+    archived: "Архів",
+  },
+  related: {
+    heading: "Схожі нотатки",
+    hint: "Мають спільний тег із цією",
+  },
   confirm: {
     cancel: "Скасувати",
     delete: "Видалити",

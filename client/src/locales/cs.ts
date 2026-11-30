@@ -196,6 +196,23 @@ const cs: Messages = {
     summaryBy: "{type}: {series} podle {label}",
     data: "Data",
   },
+  tags: {
+    label: "Štítky",
+    placeholder: "Přidejte štítky…",
+    heading: "Štítky",
+    show: "Poznámky se štítkem #{tag}",
+  },
+  status: {
+    label: "Stav",
+    none: "Bez stavu",
+    draft: "Koncept",
+    ready: "Hotovo",
+    archived: "Archiv",
+  },
+  related: {
+    heading: "Související poznámky",
+    hint: "Sdílejí s ní štítek",
+  },
   confirm: {
     cancel: "Zrušit",
     delete: "Smazat",

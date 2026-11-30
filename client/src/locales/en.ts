@@ -213,6 +213,24 @@ const en = {
     summaryBy: "{type} of {series} by {label}",
     data: "Data",
   },
+  tags: {
+    label: "Tags",
+    placeholder: "Add tags…",
+    heading: "Tags",
+    // A tag's chip: it searches for the notes carrying it.
+    show: "Notes tagged #{tag}",
+  },
+  status: {
+    label: "Status",
+    none: "No status",
+    draft: "Draft",
+    ready: "Ready",
+    archived: "Archived",
+  },
+  related: {
+    heading: "Related notes",
+    hint: "Sharing a tag with this one",
+  },
   confirm: {
     cancel: "Cancel",
     delete: "Delete",

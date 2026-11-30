@@ -67,5 +67,10 @@ export function useSearch() {
   const requestFocus = () => {
     focusTick.value += 1;
   };
-  return { query, results, total, searching, clear, focusTick, requestFocus };
+  /** The notes carrying a tag: a search for it, which the box then shows. */
+  const searchTag = (tag: string) => {
+    query.value = `#${tag}`;
+    requestFocus();
+  };
+  return { query, results, total, searching, clear, focusTick, requestFocus, searchTag };
 }

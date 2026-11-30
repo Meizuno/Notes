@@ -1,7 +1,7 @@
 import { ref, shallowRef } from "vue";
 
 import { api } from "../lib/api";
-import type { TreeNote } from "../lib/types";
+import type { TagCount, TreeNote } from "../lib/types";
 
 // The vault's two read views — the sidebar folder tree and the home force
 // graph — are cached across navigation, so a note write won't show up (or a
@@ -14,6 +14,8 @@ import type { TreeNote } from "../lib/types";
 // The graph is fetched by the graph view each time it mounts; `version` tells
 // a mounted one to fetch again.
 const tree = shallowRef<TreeNote[] | null>(null);
+// Every tag with its count: the sidebar's tags and the editor's suggestions.
+const tags = shallowRef<TagCount[] | null>(null);
 const version = ref(0);
 let inflight: Promise<void> | null = null;
 
@@ -33,14 +35,26 @@ function fetchTree(): Promise<void> {
   return inflight;
 }
 
+function fetchTags(): Promise<void> {
+  return api
+    .listTags()
+    .then((rows) => {
+      tags.value = rows;
+    })
+    .catch(() => {
+      tags.value ??= [];
+    });
+}
+
 export function useVault() {
   /** The tree, fetched once and then kept. */
   const loadTree = () => (tree.value === null ? fetchTree() : Promise.resolve());
+  const loadTags = () => (tags.value === null ? fetchTags() : Promise.resolve());
 
   const refreshVault = async () => {
     version.value++;
-    await fetchTree();
+    await Promise.all([fetchTree(), fetchTags()]);
   };
 
-  return { tree, version, loadTree, refreshVault };
+  return { tree, tags, version, loadTree, loadTags, refreshVault };
 }

@@ -90,6 +90,8 @@ describe("the note form's body", () => {
       is_shared: false,
       // A new note is in the interface's language until said otherwise.
       language: "en",
+      tags: [],
+      status: null,
     });
   });
 
@@ -103,6 +105,8 @@ describe("the note form's body", () => {
       visibility: "PUBLIC",
       is_shared: true,
       original_language: "cs",
+      tags: ["ddd"],
+      status: "draft",
     });
     expect(form.toUpdateInput()).toMatchObject({
       folder: "A/B",
@@ -110,6 +114,8 @@ describe("the note form's body", () => {
       visibility: "PUBLIC",
       is_shared: true,
       language: "cs",
+      tags: ["ddd"],
+      status: "draft",
     });
     // A version in another language carries only its own words.
     expect(form.toTranslationInput()).toEqual({ title: "T", content: "# x", description: null });

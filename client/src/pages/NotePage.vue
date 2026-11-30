@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { useToast } from "@nuxt/ui/composables";
 import { computed, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import NoteContent from "../components/NoteContent.vue";
 import NoteForm from "../components/NoteForm.vue";
 import { useAuth } from "../composables/useAuth";
 import { useNoteEditor } from "../composables/useNoteEditor";
+import { useSearch } from "../composables/useSearch";
+import { useSidebar } from "../composables/useSidebar";
 import { api } from "../lib/api";
 import { withBase } from "../lib/base";
 import { setHead, siteOrigin } from "../lib/head";
 import { currentLocale, formatInstant, isLocale, LOCALE_FLAGS, LOCALE_NAMES, t } from "../lib/i18n";
-import type { Language, Note } from "../lib/types";
+import type { Language, Note, NoteStatus, TreeNote } from "../lib/types";
 
 const route = useRoute();
 const router = useRouter();
@@ -102,6 +104,8 @@ const {
   visibility,
   isShared,
   language,
+  tags,
+  status,
   translating,
   versionExists,
   saving,
@@ -111,6 +115,40 @@ const {
   deleteTranslation,
   deleteNote,
 } = useNoteEditor(id);
+
+// A tag is a way into the vault: its chip searches for the notes carrying
+// it, in the sidebar — opened for it on a small screen.
+const { searchTag } = useSearch();
+const { open: sidebarOpen } = useSidebar();
+function showTag(tag: string) {
+  if (!window.matchMedia("(min-width: 64rem)").matches) sidebarOpen.value = true;
+  searchTag(tag);
+}
+
+const STATUS_LOOK: Record<NoteStatus, { icon: string; color: "warning" | "success" | "neutral" }> = {
+  draft: { icon: "i-lucide-pencil-line", color: "warning" },
+  ready: { icon: "i-lucide-circle-check", color: "success" },
+  archived: { icon: "i-lucide-archive", color: "neutral" },
+};
+
+// What else the vault holds on the same subjects: notes sharing a tag, the
+// most in common first. Fetched for the note shown, again when its tags or
+// the language change.
+const related = ref<TreeNote[]>([]);
+watch(
+  () => (noteMeta.value ? [noteMeta.value.id, noteMeta.value.tags.join(","), noteMeta.value.language] : null),
+  async (key) => {
+    if (!key || !noteMeta.value?.tags.length) {
+      related.value = [];
+      return;
+    }
+    try {
+      related.value = await api.getRelated(id);
+    } catch {
+      related.value = [];
+    }
+  },
+);
 
 async function onDeleteTranslation() {
   const note = await deleteTranslation();
@@ -180,6 +218,8 @@ const tier = computed(() => {
       v-model:visibility="visibility"
       v-model:shared="isShared"
       v-model:language="language"
+      v-model:tags="tags"
+      v-model:status="status"
       :translation="translating"
       :can-delete-translation="versionExists"
       :saving="saving"
@@ -249,6 +289,14 @@ const tier = computed(() => {
               class="font-bold"
             />
             <UBadge
+              v-if="noteMeta.status"
+              :icon="STATUS_LOOK[noteMeta.status].icon"
+              :label="t(`status.${noteMeta.status}`)"
+              :color="STATUS_LOOK[noteMeta.status].color"
+              variant="soft"
+              class="font-bold"
+            />
+            <UBadge
               v-if="noteMeta.is_shared && noteMeta.visibility !== 'PUBLIC'"
               icon="i-lucide-link"
               :label="t('note.sharedLink')"
@@ -257,6 +305,22 @@ const tier = computed(() => {
               class="font-bold"
             />
             <span>{{ t("note.updated", { date: formattedDate }) }}</span>
+          </div>
+
+          <!-- Its tags: each a search for the notes carrying it. -->
+          <div v-if="noteMeta.tags.length" class="mt-2.5 flex flex-wrap items-center gap-1.5" role="list" :aria-label="t('tags.label')">
+            <UButton
+              v-for="tag in noteMeta.tags"
+              :key="tag"
+              role="listitem"
+              size="xs"
+              color="primary"
+              variant="subtle"
+              :label="`#${tag}`"
+              :title="t('tags.show', { tag })"
+              class="rounded-full font-bold"
+              @click="showTag(tag)"
+            />
           </div>
 
           <!-- Its versions, when it has more than one: the one shown is
@@ -318,6 +382,24 @@ const tier = computed(() => {
             :title="noteMeta.title"
           />
         </div>
+
+        <!-- Notes on the same subjects, wherever they are filed. -->
+        <section v-if="related.length" class="surface mt-5 px-5 py-4 sm:px-9" :aria-label="t('related.heading')">
+          <h2 class="text-base font-black tracking-tight text-highlighted">{{ t("related.heading") }}</h2>
+          <p class="text-xs text-muted">{{ t("related.hint") }}</p>
+          <ul class="mt-2.5 space-y-1">
+            <li v-for="note in related" :key="note.id">
+              <RouterLink
+                :to="`/${note.slug}`"
+                class="flex items-baseline gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-elevated"
+              >
+                <UIcon name="i-lucide-file-text" class="size-4 shrink-0 self-center text-dimmed" />
+                <span class="font-bold text-highlighted">{{ note.title }}</span>
+                <span v-if="note.folder" class="truncate text-xs text-muted">{{ note.folder }}</span>
+              </RouterLink>
+            </li>
+          </ul>
+        </section>
       </article>
     </template>
 

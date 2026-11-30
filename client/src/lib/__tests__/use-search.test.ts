@@ -10,7 +10,7 @@ const ndjson = (lines: unknown[]) =>
     headers: { "content-type": "application/x-ndjson" },
   });
 const item = (id: string, title: string) => ({
-  item: { id, title, folder: null, updated_at: "2026-01-01T00:00:00.000Z", snippet: null },
+  item: { id, title, folder: null, updated_at: "2026-01-01T00:00:00.000Z", snippet: null, tags: [], status: null },
 });
 
 describe("useSearch", () => {
@@ -70,6 +70,20 @@ describe("useSearch", () => {
     await settle();
 
     expect(results.value.map((r) => r.title)).toEqual(["New"]);
+  });
+
+  it("a tag is a search for the notes carrying it, in the box", async () => {
+    fetchMock.mockResolvedValue(ndjson([{ meta: { total: 0, hasMore: false } }]));
+    const { useSearch } = await import("../../composables/useSearch");
+    const { query, focusTick, searchTag } = useSearch();
+
+    searchTag("ddd");
+    await nextTick();
+    await settle();
+
+    expect(query.value).toBe("#ddd");
+    expect(focusTick.value).toBe(1);
+    expect(String(fetchMock.mock.calls[0]![0])).toContain("search=%23ddd");
   });
 
   it("empties at once when the box is cleared", async () => {

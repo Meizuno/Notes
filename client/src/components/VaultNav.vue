@@ -3,7 +3,7 @@
 // at its foot. While there is a query the tree gives way to what it found —
 // title, folder and the snippet around the match, the matched words marked.
 // Drawn in the sticky aside on large screens and in the slide-over on small.
-import { computed, nextTick, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
 import { RouterLink } from "vue-router";
 
 import { useSearch } from "../composables/useSearch";
@@ -13,8 +13,15 @@ import { markMatches, plainSnippet } from "../lib/search-marks";
 import AppFooter from "./AppFooter.vue";
 import HomeTreeView from "./HomeTreeView.vue";
 
-const { query, results, total, searching, clear, focusTick } = useSearch();
-const { tree } = useVault();
+const { query, results, total, searching, clear, focusTick, searchTag } = useSearch();
+const { tree, tags, loadTags } = useVault();
+onMounted(() => void loadTags());
+
+// The tags, most used first: a way across the folders. A long list shows its
+// first dozen until asked for the rest.
+const TAGS_SHOWN = 12;
+const allTags = ref(false);
+const shownTags = computed(() => (allTags.value ? tags.value ?? [] : (tags.value ?? []).slice(0, TAGS_SHOWN)));
 
 // The list carries no slug; the tree knows every readable note's, so a result
 // links to its friendly URL (the UUID one works too, as a fallback).
@@ -84,6 +91,9 @@ function onKeydown(e: KeyboardEvent) {
                   <template v-else>{{ run.text }}</template>
                 </template>
               </p>
+              <p v-if="r.tags.length" class="mt-0.5 truncate text-xs font-bold text-primary">
+                {{ r.tags.map((tag) => `#${tag}`).join(" ") }}
+              </p>
               <p v-if="r.folder" class="mt-0.5 flex items-center gap-1 truncate text-xs text-muted">
                 <UIcon name="i-lucide-folder" class="size-3 shrink-0" />
                 {{ r.folder }}
@@ -104,7 +114,35 @@ function onKeydown(e: KeyboardEvent) {
           <p class="text-sm text-muted">{{ t("search.nothing", { query: searchingFor }) }}</p>
         </div>
       </template>
-      <HomeTreeView v-else />
+      <template v-else>
+        <div v-if="tags?.length" class="px-2.5 pb-2">
+          <p class="pb-1.5 text-xs font-extrabold uppercase tracking-wide text-muted">{{ t("tags.heading") }}</p>
+          <div class="flex flex-wrap gap-1">
+            <UButton
+              v-for="tg in shownTags"
+              :key="tg.tag"
+              size="xs"
+              color="neutral"
+              variant="soft"
+              class="rounded-full"
+              :title="t('tags.show', { tag: tg.tag })"
+              @click="searchTag(tg.tag)"
+            >
+              #{{ tg.tag }}<span class="text-dimmed tabular-nums">{{ tg.notes }}</span>
+            </UButton>
+            <UButton
+              v-if="(tags?.length ?? 0) > TAGS_SHOWN"
+              size="xs"
+              color="neutral"
+              variant="link"
+              :icon="allTags ? 'i-lucide-chevron-up' : 'i-lucide-ellipsis'"
+              :aria-label="t('tags.heading')"
+              @click="allTags = !allTags"
+            />
+          </div>
+        </div>
+        <HomeTreeView />
+      </template>
     </div>
 
     <div class="shrink-0 border-t border-default/60 px-4 py-3">

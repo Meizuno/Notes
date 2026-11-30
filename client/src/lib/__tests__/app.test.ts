@@ -39,6 +39,8 @@ const NOTE: Note = {
   language: "en",
   original_language: "en",
   languages: ["en"],
+  tags: [],
+  status: null,
 };
 
 const TREE: TreeNote[] = [

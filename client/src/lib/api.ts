@@ -10,6 +10,7 @@ import type {
   MintedToken,
   Note,
   NoteListLine,
+  TagCount,
   TranslationInput,
   TreeNote,
   UpdateNoteInput,
@@ -90,6 +91,9 @@ export const api = {
   /** Every note the viewer may see, oldest first — the sidebar tree and the form's folder list. */
   getTree: () => apiFetch<TreeNote[]>("/api/notes/tree"),
   getGraph: () => apiFetch<Graph>("/api/graph"),
+  listTags: () => apiFetch<TagCount[]>("/api/tags"),
+  /** Notes sharing a tag with this one, the most in common first. */
+  getRelated: (key: string) => apiFetch<TreeNote[]>(`${notePath(key)}/related`),
 
   /**
    * GET /api/notes, read as the stream it is: `{meta}` first, then one
