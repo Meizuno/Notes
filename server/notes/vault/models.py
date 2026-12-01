@@ -494,13 +494,29 @@ def _first(content: str, text: str) -> int:
     return content.lower().find(text.lower())
 
 
+# A picture is no words a list or a search result can show: Markdown's
+# `![alt](src)` — an upload's /api/files/<id>, an address, or a pasted
+# data: URI — and any data: URI left over, in an <img> say. Base64 cut to a
+# snippet's length would be all a reader saw of a note that starts with one.
+_PICTURE: Final = re.compile(r"!\[[^\]\n]*\]\([^)\s]*(?:\s+\"[^\"\n]*\")?\s*\)")
+_DATA_URI: Final = re.compile(r"data:[^;,\s)]*;base64,[A-Za-z0-9+/=]*")
+
+
+def without_pictures(content: str) -> str:
+    """The text with its pictures taken out — what a snippet or an excerpt
+    is cut from."""
+    return _DATA_URI.sub("", _PICTURE.sub("", content))
+
+
 def make_snippet(content: str, search: str | None = None) -> str | None:
     """The line shown under a title in a list or a search result.
 
     Search-aware: a window of forty characters either side of the first match
-    of any of the search's terms, else the first hundred and twenty. None for
-    an empty note.
+    of any of the search's terms, else the first hundred and twenty. Cut from
+    the text without its pictures (`without_pictures`). None for an empty
+    note, and for one that is only pictures.
     """
+    content = without_pictures(content)
     if not content:
         return None
     found = [
@@ -530,7 +546,9 @@ def make_excerpts(content: str, search: str | None = None) -> str | None:
     A term whose first match is already inside an excerpt adds none. White
     space is folded, so an excerpt spends its length on words. With nothing
     matched — the term was in the title — it is the snippet: the beginning.
+    Pictures are left out, as from the snippet.
     """
+    content = without_pictures(content)
     if not content:
         return None
     spans: list[tuple[int, int]] = []

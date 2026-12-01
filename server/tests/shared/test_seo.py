@@ -1,7 +1,7 @@
 """The pre-render's markdown, without a server: what a crawler is given for a
 note's content. The page around it is tested end to end in test_spa.py."""
 
-from notes.shared.api.seo import render_markdown
+from notes.shared.api.seo import first_image, render_markdown
 
 EVIL = "<img src=x onerror=alert(1)>"
 
@@ -116,3 +116,42 @@ def test_a_diagram_the_client_would_not_draw_stays_code() -> None:
     for source in ("flowchart TD\n  A[oops", "pie\n  a: 1"):
         html = render_markdown(f"```mermaid\n{source}\n```")
         assert html.startswith('<pre><code class="language-mermaid">'), source
+
+
+FILE = "/api/files/0b7f6c1e-1d2a-4b9e-9a51-6c1e2f3a4b5c"
+SITE = "https://notes.example.com"
+
+
+def test_an_uploaded_picture_is_at_the_sites_address() -> None:
+    source = f'![A diagram]({FILE})\n\n<img src="{FILE}" alt="raw">'
+    html = render_markdown(source, SITE)
+    assert f'<img src="{SITE}{FILE}" alt="A diagram">' in html
+    assert f'<img src="{SITE}{FILE}" alt="raw">' in html
+
+
+def test_without_an_origin_the_path_stays_as_the_note_has_it() -> None:
+    assert f'<img src="{FILE}" alt="x">' in render_markdown(f"![x]({FILE})")
+
+
+def test_only_an_uploaded_picture_is_moved() -> None:
+    html = render_markdown(
+        "![a](https://cdn.example.com/a.png) ![b](/pic.png) [c](/api/files/x)", SITE
+    )
+    assert '<img src="https://cdn.example.com/a.png" alt="a">' in html
+    assert '<img src="/pic.png" alt="b">' in html
+    assert '<a href="/api/files/x"' in html
+
+
+def test_the_first_picture_a_preview_could_fetch() -> None:
+    content = (
+        "```md\n![in code](https://example.com/code.png)\n```\n\n"
+        "`![span](https://example.com/span.png)`\n\n"
+        "![pasted](data:image/png;base64,AAAA) ![relative](pic.png)\n\n"
+        f"Then ![The diagram]({FILE}) and ![later](https://example.com/later.png)"
+    )
+    assert first_image(content) == (FILE, "The diagram")
+    assert first_image("![w](https://example.com/w.png)") == (
+        "https://example.com/w.png",
+        "w",
+    )
+    assert first_image("No pictures. ![p](data:image/png;base64,AAAA)") is None

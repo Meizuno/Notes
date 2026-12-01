@@ -12,8 +12,9 @@ in, because clients differ in what they pass to their model:
 Keep it in step with what the client renders: client/src/lib/chart-spec.ts
 (the chart block), lib/mermaid-spec.ts (the diagram block, and
 shared/diagrams.py, which reads it for crawlers), lib/highlight.ts (the
-languages), lib/sanitize.ts (the HTML), lib/markdown-source.ts (folds), and
-vault/links.py (what counts as a link to a note).
+languages), lib/sanitize.ts (the HTML), lib/markdown-source.ts (folds),
+vault/links.py (what counts as a link to a note), and files/models.py (an
+uploaded image's path).
 """
 
 from typing import Final
@@ -142,8 +143,13 @@ click), `<kbd>`, `<mark>`, `<sub>`, `<sup>`, `<abbr title="…">`. Scripts,
 styles, iframes and forms are removed.
 
 ## Images
-`![alt](https://...)`. An image pasted in the app is stored in the note as a
-`data:image/...` URI.
+- An image on the web: `![alt](https://...)`.
+- An image pasted, dropped or chosen in the app is uploaded and stored on its
+  own; the note shows it as `![alt](/api/files/<id>)`. Keep such a line as it
+  is when you edit a note, and copy it into another note to show the same
+  picture there: whoever may read a note may see the pictures it shows.
+- Never write an image as a `data:` URI: it puts the whole picture into the
+  note's text.
 
 ## Tags, status, folder, visibility, language
 - `tags`: what the note is about, across folders — lower case, no `#`:

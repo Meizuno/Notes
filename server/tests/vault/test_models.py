@@ -54,6 +54,20 @@ class TestMakeSnippet:
         assert make_snippet(content, "early late") == windowed
 
 
+    def test_a_picture_is_no_words_to_show(self):
+        pasted = "![image](data:image/png;base64," + "iVBORw0KGgo" * 50 + ")"
+        uploaded = "![Shot](/api/files/0b7f6c1e-1d2a-4b9e-9a51-6c1e2f3a4b5c)"
+        content = f"{pasted}\n\nIntro {uploaded} text"
+        assert make_snippet(content) == "Intro  text"
+        assert make_snippet(content, "text") == "\n\nIntro  text"
+        assert make_snippet('<img src="data:image/gif;base64,R0lGOD==">Hi') == (
+            '<img src="">Hi'
+        )
+
+    def test_a_note_that_is_only_pictures_has_no_snippet(self):
+        assert make_snippet("![image](data:image/png;base64,AAAA)") is None
+
+
 class TestParseSearch:
     def test_words_in_any_case_and_order(self):
         assert parse_search("  Kube  postgres ") == (
@@ -123,6 +137,15 @@ class TestMakeExcerpts:
         assert make_excerpts("abc", "zzz") == "abc"
         assert make_excerpts("abc") == "abc"
         assert make_excerpts("", "x") is None
+
+
+    def test_a_picture_is_no_words_to_show(self):
+        pasted = "![image](data:image/png;base64," + "QUFB" * 400 + ")"
+        content = f"{pasted} postgres index ![x](/api/files/x \"t\")"
+        excerpts = make_excerpts(content, "postgres") or ""
+        assert "base64" not in excerpts
+        assert "api/files" not in excerpts
+        assert make_excerpts(pasted, "postgres") is None
 
 
 class TestChangesFrom:
