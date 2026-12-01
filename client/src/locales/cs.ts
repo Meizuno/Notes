@@ -9,7 +9,6 @@ const cs: Messages = {
     title: "Barvy",
     classic: { label: "Klasická", hint: "Jak aplikace vypadala na začátku: bílé karty, sytá fialová, barevné grafy a kód." },
     calm: { label: "Doporučená", hint: "Teplý papír, tlumená fialová a tiché akcenty pro dlouhé čtení." },
-    quiet: { label: "Nejtišší", hint: "Téměř bez barev: odkazy v barvě textu, obrysové štítky, grafy v odstínech jedné barvy." },
   },
   languageIn: {
     en: "anglicky",

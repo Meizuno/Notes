@@ -58,7 +58,7 @@
         var palette = "calm";
         try {
           var chosen = localStorage.getItem("notes:palette");
-          if (chosen === "classic" || chosen === "quiet") palette = chosen;
+          if (chosen === "classic") palette = chosen;
         } catch (e) {}
         document.documentElement.setAttribute("data-palette", palette);
       })();

@@ -70,14 +70,12 @@ export type Highlight = (code: string, info: string | null | undefined) => strin
 // Every token carries a colour per palette and mode (`--shiki-<key>`), and
 // main.css picks the pair the palette asks for — switching palettes needs no
 // second pass. The calm palette's Rosé Pine is the plain light/dark pair;
-// classic keeps GitHub's themes, quiet takes Min's near-monochrome ones.
+// classic keeps GitHub's themes.
 const THEMES = {
   light: "rose-pine-dawn",
   dark: "rose-pine-moon",
   "classic-light": "github-light",
   "classic-dark": "github-dark",
-  "quiet-light": "min-light",
-  "quiet-dark": "min-dark",
 } as const;
 
 /** The class on a highlighted block's wrapper, as Shiki itself would set it. */
@@ -94,8 +92,6 @@ function highlighter(): Promise<HighlighterCore> {
       import("shiki/themes/rose-pine-moon.mjs"),
       import("shiki/themes/github-light.mjs"),
       import("shiki/themes/github-dark.mjs"),
-      import("shiki/themes/min-light.mjs"),
-      import("shiki/themes/min-dark.mjs"),
     ]);
     return createHighlighterCore({
       themes: themes.map((theme) => theme.default),

@@ -248,7 +248,7 @@ describe("code blocks", () => {
     expect(spans.length).toBeGreaterThan(1);
     const style = spans[0]!.getAttribute("style") ?? "";
     // One colour per palette and mode, which main.css chooses between.
-    for (const key of ["light", "dark", "classic-light", "classic-dark", "quiet-light", "quiet-dark"]) {
+    for (const key of ["light", "dark", "classic-light", "classic-dark"]) {
       expect(style).toContain(`--shiki-${key}:`);
     }
     expect(host.querySelector("pre")!.textContent).toBe("const answer: number = 42;");

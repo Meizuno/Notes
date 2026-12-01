@@ -14,10 +14,11 @@ describe("the palette", () => {
     document.head.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
   });
 
-  it("has three, calm the default", () => {
-    expect(PALETTES).toEqual(["classic", "calm", "quiet"]);
+  it("has two, calm the default", () => {
+    expect(PALETTES).toEqual(["classic", "calm"]);
     expect(DEFAULT_PALETTE).toBe("calm");
-    expect(isPalette("quiet")).toBe(true);
+    expect(isPalette("classic")).toBe(true);
+    expect(isPalette("quiet")).toBe(false);
     expect(isPalette("neon")).toBe(false);
   });
 
@@ -33,8 +34,8 @@ describe("the palette", () => {
     expect(localStorage.getItem(PALETTE_KEY)).toBe("classic");
     expect(themeColors()).toEqual(["#8b5cf6", "#8b5cf6"]);
 
-    setPalette("quiet");
-    expect(document.documentElement.dataset.palette).toBe("quiet");
+    setPalette("calm");
+    expect(document.documentElement.dataset.palette).toBe("calm");
     expect(themeColors()).toEqual(["#efece6", "#161514"]);
   });
 
@@ -44,8 +45,8 @@ describe("the palette", () => {
       throw new Error("blocked");
     };
     try {
-      expect(() => setPalette("quiet")).not.toThrow();
-      expect(document.documentElement.dataset.palette).toBe("quiet");
+      expect(() => setPalette("classic")).not.toThrow();
+      expect(document.documentElement.dataset.palette).toBe("classic");
     } finally {
       Storage.prototype.setItem = original;
     }

@@ -1,22 +1,19 @@
 import { ref } from "vue";
 
 // The app's colours, for everybody — signed in or reading a public note —
-// and remembered per browser. Three palettes, each a set of CSS custom
+// and remembered per browser. Two palettes, each a set of CSS custom
 // properties under `html[data-palette=…]` in assets/main.css:
 //
 //   classic — the app as it first was: white cards on a violet wash, slate
 //             greys, a saturated violet, bright charts and GitHub's code;
 //   calm    — the default: warm paper, stone greys, the violet muted, links
-//             leaning towards the text, grey chips, Rosé Pine code;
-//   quiet   — calm with nearly every colour taken out: a dusty violet, links
-//             in the text's colour, outlined tags, Min's code themes, charts
-//             in shades of one hue.
+//             leaning towards the text, grey chips, Rosé Pine code.
 //
 // index.html sets the attribute before first paint, from the same storage
 // key, so a page never flashes in the wrong colours; this module keeps it
 // current afterwards. Only CSS reads the palette — nothing is re-rendered.
 
-export const PALETTES = ["classic", "calm", "quiet"] as const;
+export const PALETTES = ["classic", "calm"] as const;
 export type Palette = (typeof PALETTES)[number];
 export const DEFAULT_PALETTE: Palette = "calm";
 
@@ -28,7 +25,6 @@ export const PALETTE_KEY = "notes:palette";
 const THEME_COLOR: Record<Palette, [string, string]> = {
   classic: ["#8b5cf6", "#8b5cf6"],
   calm: ["#efece6", "#161514"],
-  quiet: ["#efece6", "#161514"],
 };
 
 export const isPalette = (value: unknown): value is Palette => PALETTES.includes(value as Palette);
