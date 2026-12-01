@@ -83,6 +83,11 @@ In short:
   over a quiet wash, text a step off black (and off white in dark mode), and
   `font-black` titles. Bright colour is kept for little: links lean towards
   the text, chips are grey with a coloured icon, primary buttons are tints.
+  That is the default, "calm" palette: the reader can switch to "classic" or
+  "quiet" in the header (`lib/palette.ts` sets `html[data-palette]`). A colour
+  that differs between palettes is a custom property `main.css` defines per
+  palette (or a rule per palette there), never a class chosen in Vue — so new
+  UI that uses the theme's tokens follows every palette for free.
   Corners come from four radius tokens in `main.css` (`--radius-card`, `-box`,
   `-control`, `-chip`), used as `rounded-(--radius-card)` so Nuxt UI's class
   merging replaces its own. The theme lives in two places: the `ui:` block in

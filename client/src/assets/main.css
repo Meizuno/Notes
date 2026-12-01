@@ -24,7 +24,13 @@
    the violet muted, so the accent marks things without shouting. Each
    colour below overrides Nuxt UI's token of the same name. Dark mode
    follows the OS (index.html sets `.dark`): warm graphite, text a step
-   below white. */
+   below white.
+
+   This is the "calm" palette, the default. The reader may pick another in
+   the header (lib/palette.ts sets `html[data-palette]`): "classic" and
+   "quiet" redefine these same properties under "Palettes" below, and the
+   few colours that are not a property — code, charts, chips, the primary
+   button — have their own rules per palette further down. */
 :root {
   --app-backdrop: linear-gradient(165deg, #f1eee8 0%, #efede8 50%, #f2ede8 100%);
   /* What shows past an overscroll, the wash's last colour. */
@@ -39,8 +45,14 @@
   --ui-primary: oklch(55% 0.15 293);
   /* A link: the violet leaning towards the text, medium weight (prose.ts). */
   --kb-link: color-mix(in oklab, var(--ui-primary) 78%, var(--ui-text));
-  /* <mark>: a highlighter's amber wash rather than #ff0. */
+  --kb-link-weight: 500;
+  /* List markers and a quote's rule: grey, so the text leads. */
+  --kb-marker: var(--ui-text-dimmed);
+  --kb-quote-rule: var(--ui-border-accented);
+  /* <mark>: a highlighter's amber wash rather than #ff0, over the text's
+     own colour. A background, not a colour: "quiet" draws a stroke. */
   --kb-mark: #fdecc8;
+  --kb-mark-fg: currentColor;
   /* The sticky header, which sticky asides and full-height panes measure from. */
   --app-header: calc(3.5rem + 1px);
   /* The whole rem scale grows a little with the viewport, from 15px on a
@@ -66,6 +78,145 @@
   --ui-text-highlighted: #f2eee9;
   --ui-primary: oklch(77% 0.1 293);
   --kb-mark: rgb(234 179 8 / 0.22);
+}
+
+/* ───── Palettes ─────────────────────────────────────────────────────
+   "quiet": the calm paper with the colour taken further out — a dusty
+   violet, links in the text's own colour, a highlighter's stroke under
+   marked text rather than a wash. */
+html[data-palette="quiet"] {
+  --ui-primary: oklch(52% 0.085 293);
+  --kb-link: var(--ui-text-highlighted);
+  --kb-mark: linear-gradient(transparent 58%, rgb(245 158 11 / 0.32) 58%);
+}
+html[data-palette="quiet"].dark {
+  --ui-primary: oklch(75% 0.065 293);
+  --kb-mark: linear-gradient(transparent 58%, rgb(245 158 11 / 0.3) 58%);
+}
+/* A link in the text's colour is told apart by its line, a little bolder. */
+html[data-palette="quiet"] .prose a {
+  text-decoration-color: color-mix(in oklab, var(--ui-primary) 60%, transparent);
+  text-decoration-thickness: 1.5px;
+}
+html[data-palette="quiet"] .prose a:hover {
+  text-decoration-color: var(--ui-primary);
+}
+
+/* "classic": the app as it first was — Nuxt UI's own tokens over slate
+   greys, white cards on a violet → blue → rose wash, the violet at full
+   strength, links bold in it, <mark> the browser's yellow. */
+html[data-palette="classic"] {
+  --ui-color-neutral-50: oklch(98.4% 0.003 247.858);
+  --ui-color-neutral-100: oklch(96.8% 0.007 247.896);
+  --ui-color-neutral-200: oklch(92.9% 0.013 255.508);
+  --ui-color-neutral-300: oklch(86.9% 0.022 252.894);
+  --ui-color-neutral-400: oklch(70.4% 0.04 256.788);
+  --ui-color-neutral-500: oklch(55.4% 0.046 257.417);
+  --ui-color-neutral-600: oklch(44.6% 0.043 257.281);
+  --ui-color-neutral-700: oklch(37.2% 0.044 257.287);
+  --ui-color-neutral-800: oklch(27.9% 0.041 260.031);
+  --ui-color-neutral-900: oklch(20.8% 0.042 265.755);
+  --ui-color-neutral-950: oklch(12.9% 0.042 264.695);
+  --app-backdrop: linear-gradient(165deg, #efe9fd 0%, #edf2fb 50%, #fbeef4 100%);
+  --app-surface: #f8eef3;
+  --app-card-shadow: 0 1px 2px rgb(30 60 90 / 0.04), 0 22px 40px -28px rgb(30 60 90 / 0.4);
+  --ui-bg: #fff;
+  --ui-bg-muted: var(--ui-color-neutral-50);
+  --ui-bg-elevated: var(--ui-color-neutral-100);
+  --ui-border: var(--ui-color-neutral-200);
+  --ui-border-accented: var(--ui-color-neutral-300);
+  --ui-primary: var(--ui-color-primary-500);
+  --kb-link: var(--ui-primary);
+  --kb-link-weight: 600;
+  --kb-marker: var(--ui-primary);
+  --kb-quote-rule: color-mix(in oklab, var(--ui-primary) 60%, transparent);
+  --kb-mark: #ff0;
+  --kb-mark-fg: #000;
+}
+html[data-palette="classic"].dark {
+  --app-backdrop: linear-gradient(165deg, #130f22 0%, #0b1220 50%, #1a0f18 100%);
+  --app-surface: #120d16;
+  --ui-bg: var(--ui-color-neutral-900);
+  --ui-bg-muted: var(--ui-color-neutral-800);
+  --ui-bg-elevated: var(--ui-color-neutral-800);
+  --ui-border: var(--ui-color-neutral-800);
+  --ui-border-accented: var(--ui-color-neutral-700);
+  --ui-text-dimmed: var(--ui-color-neutral-500);
+  --ui-text-muted: var(--ui-color-neutral-400);
+  --ui-text-toned: var(--ui-color-neutral-300);
+  --ui-text: var(--ui-color-neutral-200);
+  --ui-text-highlighted: #fff;
+  --ui-primary: var(--ui-color-primary-400);
+}
+
+/* ───── A note's tags and badges, and the primary button ──────────────
+   Colours a palette sets on an element rather than in a property. Calm and
+   quiet keep them grey or a tint; classic gives them the violet. */
+/* A tag under a note's title (NotePage, .kb-tag): grey, outlined in quiet,
+   violet in classic. */
+.kb-tag {
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text-toned);
+  box-shadow: none;
+}
+.kb-tag:hover {
+  background: var(--ui-bg-accented);
+}
+html[data-palette="quiet"] .kb-tag {
+  background: transparent;
+  color: var(--ui-text-muted);
+  box-shadow: inset 0 0 0 1px var(--ui-border-accented);
+}
+html[data-palette="quiet"] .kb-tag:hover {
+  background: var(--ui-bg-elevated);
+}
+html[data-palette="classic"] .kb-tag {
+  background: color-mix(in oklab, var(--ui-primary) 10%, transparent);
+  color: var(--ui-primary);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ui-primary) 25%, transparent);
+}
+html[data-palette="classic"] .kb-tag:hover {
+  background: color-mix(in oklab, var(--ui-primary) 15%, transparent);
+}
+/* Visibility and status (NotePage, .kb-badge, its tone in --kb-tone): grey
+   with the tone in the icon alone, or in classic a tint of the tone. */
+.kb-badge {
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text-toned);
+}
+.kb-badge svg {
+  color: var(--kb-tone);
+}
+html[data-palette="classic"] .kb-badge {
+  background: color-mix(in oklab, var(--kb-tone) 10%, transparent);
+  color: var(--kb-tone);
+}
+/* A primary button (vite.config.ts gives every solid primary one the
+   class): a tint of the violet with its text in it — one quiet accent next
+   to the text being read — or in classic the solid violet with its glow. */
+.kb-btn-primary,
+.kb-btn-primary:disabled,
+.kb-btn-primary[aria-disabled="true"] {
+  background: color-mix(in oklab, var(--ui-primary) 14%, transparent);
+  color: var(--ui-primary);
+}
+.kb-btn-primary:hover,
+.kb-btn-primary:active,
+.kb-btn-primary:focus-visible {
+  background: color-mix(in oklab, var(--ui-primary) 20%, transparent);
+}
+html[data-palette="classic"] .kb-btn-primary {
+  background: var(--ui-primary);
+  color: var(--ui-text-inverted);
+  box-shadow: 0 8px 18px -10px rgb(139 92 246 / 0.9);
+}
+html[data-palette="classic"] .kb-btn-primary:hover,
+html[data-palette="classic"] .kb-btn-primary:active,
+html[data-palette="classic"] .kb-btn-primary:focus-visible {
+  background: color-mix(in oklab, var(--ui-primary) 75%, transparent);
+}
+html[data-palette="classic"].dark .kb-btn-primary {
+  box-shadow: none;
 }
 
 html {
@@ -320,10 +471,11 @@ p {
   background: rgb(148 163 184 / 0.06);     /* slate-400 / 6% — dark */
 }
 
-/* ───── Code blocks: Shiki's two themes ─────────────────────────────
-   Tokens carry both colours as custom properties (`defaultColor:
-   false`, as MDC rendered them); the page's mode picks one. Same rules
-   MDC emitted next to every highlighted block. */
+/* ───── Code blocks: Shiki's themes ─────────────────────────────────
+   Tokens carry a colour per palette and mode as custom properties
+   (`defaultColor: false`, as MDC rendered them; lib/highlight.ts); the
+   palette and the page's mode pick one. Calm's Rosé Pine is the plain
+   light/dark pair. */
 .shiki span {
   color: var(--shiki-light);
   background: var(--shiki-light-bg);
@@ -337,6 +489,34 @@ p {
   font-style: var(--shiki-dark-font-style);
   font-weight: var(--shiki-dark-font-weight);
   text-decoration: var(--shiki-dark-text-decoration);
+}
+html[data-palette="classic"] .shiki span {
+  color: var(--shiki-classic-light);
+  background: var(--shiki-classic-light-bg);
+  font-style: var(--shiki-classic-light-font-style);
+  font-weight: var(--shiki-classic-light-font-weight);
+  text-decoration: var(--shiki-classic-light-text-decoration);
+}
+html[data-palette="classic"].dark .shiki span {
+  color: var(--shiki-classic-dark);
+  background: var(--shiki-classic-dark-bg);
+  font-style: var(--shiki-classic-dark-font-style);
+  font-weight: var(--shiki-classic-dark-font-weight);
+  text-decoration: var(--shiki-classic-dark-text-decoration);
+}
+html[data-palette="quiet"] .shiki span {
+  color: var(--shiki-quiet-light);
+  background: var(--shiki-quiet-light-bg);
+  font-style: var(--shiki-quiet-light-font-style);
+  font-weight: var(--shiki-quiet-light-font-weight);
+  text-decoration: var(--shiki-quiet-light-text-decoration);
+}
+html[data-palette="quiet"].dark .shiki span {
+  color: var(--shiki-quiet-dark);
+  background: var(--shiki-quiet-dark-bg);
+  font-style: var(--shiki-quiet-dark-font-style);
+  font-weight: var(--shiki-quiet-dark-font-weight);
+  text-decoration: var(--shiki-quiet-dark-text-decoration);
 }
 
 /* ───── Charts (src/lib/chart.ts) ───────────────────────────────────
@@ -362,6 +542,38 @@ p {
   --kb-chart-4: oklch(76% 0.09 140);
   --kb-chart-5: oklch(72% 0.1 330);
   --kb-chart-6: oklch(70% 0.1 22);
+}
+/* Quiet: shades of the violet and a slate blue, told apart by lightness. */
+html[data-palette="quiet"] {
+  --kb-chart-1: oklch(50% 0.13 293);
+  --kb-chart-2: oklch(68% 0.1 293);
+  --kb-chart-3: oklch(80% 0.06 293);
+  --kb-chart-4: oklch(58% 0.06 255);
+  --kb-chart-5: oklch(74% 0.04 255);
+  --kb-chart-6: oklch(42% 0.05 293);
+}
+html[data-palette="quiet"].dark {
+  --kb-chart-1: oklch(74% 0.12 293);
+  --kb-chart-2: oklch(60% 0.1 293);
+  --kb-chart-3: oklch(85% 0.06 293);
+  --kb-chart-4: oklch(66% 0.06 255);
+  --kb-chart-5: oklch(80% 0.04 255);
+  --kb-chart-6: oklch(52% 0.06 293);
+}
+/* Classic: the theme's own hues at full strength, ordered so neighbours
+   stay far apart in OKLab — under protanopia and deuteranopia too; in
+   dark mode amber and lime a step darker, lest they outshine the rest. */
+html[data-palette="classic"] {
+  --kb-chart-1: var(--ui-color-primary-500, oklch(60.6% 0.25 292.717));
+  --kb-chart-2: oklch(76.9% 0.188 70.08);
+  --kb-chart-3: oklch(68.5% 0.169 237.323);
+  --kb-chart-4: oklch(76.8% 0.233 130.85);
+  --kb-chart-5: oklch(66.7% 0.295 322.15);
+  --kb-chart-6: oklch(58.6% 0.253 17.585);
+}
+html[data-palette="classic"].dark {
+  --kb-chart-2: oklch(66.6% 0.179 58.318);
+  --kb-chart-4: oklch(64.8% 0.2 131.684);
 }
 
 /* ───── Diagrams (src/lib/mermaid.ts) ───────────────────────────────

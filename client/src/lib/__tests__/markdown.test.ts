@@ -4,7 +4,7 @@ import type { Token } from "marked";
 
 import { drawChart } from "../chart";
 import { CHART_ERRORS, fillText } from "../chart-spec";
-import { loadHighlight, type Highlight } from "../highlight";
+import { loadHighlight, SHIKI_CLASS, type Highlight } from "../highlight";
 import {
   codeInfos,
   hasChart,
@@ -239,17 +239,18 @@ describe("code blocks", () => {
     expect(host.querySelector("b")).toBeNull();
   });
 
-  it("are coloured by Shiki with both themes as variables", () => {
+  it("are coloured by Shiki with every palette's themes as variables", () => {
     const host = dom("```ts\nconst answer: number = 42;\n```", { highlight });
     const wrap = host.querySelector("div")!;
-    expect(wrap.classList.contains("shiki")).toBe(true);
-    expect(wrap.classList.contains("rose-pine-dawn")).toBe(true);
-    expect(wrap.classList.contains("rose-pine-moon")).toBe(true);
+    // The wrapper says what Shiki would: lib/highlight.ts's themes, all of them.
+    expect([...wrap.classList].filter((c) => !PROSE.preWrap.split(" ").includes(c)).join(" ")).toBe(SHIKI_CLASS);
     const spans = Array.from(host.querySelectorAll("code span[style]"));
     expect(spans.length).toBeGreaterThan(1);
     const style = spans[0]!.getAttribute("style") ?? "";
-    expect(style).toContain("--shiki-light:");
-    expect(style).toContain("--shiki-dark:");
+    // One colour per palette and mode, which main.css chooses between.
+    for (const key of ["light", "dark", "classic-light", "classic-dark", "quiet-light", "quiet-dark"]) {
+      expect(style).toContain(`--shiki-${key}:`);
+    }
     expect(host.querySelector("pre")!.textContent).toBe("const answer: number = 42;");
   });
 

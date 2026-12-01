@@ -19,6 +19,12 @@ const en = {
   language: {
     label: "Language",
   },
+  palette: {
+    title: "Colours",
+    classic: { label: "Classic", hint: "As the app first was: white cards, a bright violet, colourful charts and code." },
+    calm: { label: "Recommended", hint: "Warm paper, a muted violet and quiet accents, made for long reading." },
+    quiet: { label: "Quietest", hint: "Almost no colour: links in the text's own colour, outlined tags, charts in shades of one hue." },
+  },
   // A language as a sentence says it: "not in Ukrainian yet".
   languageIn: {
     en: "in English",

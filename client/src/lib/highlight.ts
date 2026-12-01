@@ -67,22 +67,38 @@ export function grammarOf(info: string | null | undefined): string | null {
 /** Highlight one block: the inner HTML of its <code> (one span.line per line). */
 export type Highlight = (code: string, info: string | null | undefined) => string;
 
-// Rosé Pine: low-contrast, muted tokens that sit on the paper instead of
-// shouting over the prose around them.
-const THEMES = { light: "rose-pine-dawn", dark: "rose-pine-moon" } as const;
+// Every token carries a colour per palette and mode (`--shiki-<key>`), and
+// main.css picks the pair the palette asks for — switching palettes needs no
+// second pass. The calm palette's Rosé Pine is the plain light/dark pair;
+// classic keeps GitHub's themes, quiet takes Min's near-monochrome ones.
+const THEMES = {
+  light: "rose-pine-dawn",
+  dark: "rose-pine-moon",
+  "classic-light": "github-light",
+  "classic-dark": "github-dark",
+  "quiet-light": "min-light",
+  "quiet-dark": "min-dark",
+} as const;
+
+/** The class on a highlighted block's wrapper, as Shiki itself would set it. */
+export const SHIKI_CLASS = `shiki shiki-themes ${Object.values(THEMES).join(" ")}`;
 
 let core: Promise<HighlighterCore> | null = null;
 
 function highlighter(): Promise<HighlighterCore> {
   core ??= (async () => {
-    const [{ createHighlighterCore }, { createJavaScriptRegexEngine }, light, dark] = await Promise.all([
+    const [{ createHighlighterCore }, { createJavaScriptRegexEngine }, ...themes] = await Promise.all([
       import("shiki/core"),
       import("shiki/engine/javascript"),
       import("shiki/themes/rose-pine-dawn.mjs"),
       import("shiki/themes/rose-pine-moon.mjs"),
+      import("shiki/themes/github-light.mjs"),
+      import("shiki/themes/github-dark.mjs"),
+      import("shiki/themes/min-light.mjs"),
+      import("shiki/themes/min-dark.mjs"),
     ]);
     return createHighlighterCore({
-      themes: [light.default, dark.default],
+      themes: themes.map((theme) => theme.default),
       langs: [],
       engine: createJavaScriptRegexEngine(),
     });

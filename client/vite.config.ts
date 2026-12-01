@@ -46,13 +46,12 @@ export default defineConfig({
           slots: { base: "rounded-(--radius-control) font-bold" },
           compoundVariants: [
             {
-              // A primary button is a tint of the violet with its text in it,
-              // not a solid block: the one accent in a header or a form, kept
-              // quiet next to the text being read.
+              // Its colours are the palette's (main.css, .kb-btn-primary): a
+              // solid violet with a glow in the classic one, a tint of the
+              // violet with its text in it in the calm ones.
               color: "primary",
               variant: "solid",
-              class:
-                "bg-primary/14 text-primary hover:bg-primary/20 active:bg-primary/20 focus-visible:bg-primary/20 disabled:bg-primary/14 aria-disabled:bg-primary/14",
+              class: "kb-btn-primary",
             },
             {
               color: "neutral",

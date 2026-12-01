@@ -13,6 +13,7 @@ import { t } from "../lib/i18n";
 import ApiTokens from "./ApiTokens.vue";
 import BrandMark from "./BrandMark.vue";
 import LanguagePicker from "./LanguagePicker.vue";
+import PalettePicker from "./PalettePicker.vue";
 
 const { user, loggedIn, logout, signIn } = useAuth();
 const route = useRoute();
@@ -79,6 +80,7 @@ const userMenuItems = computed(() => [
 
       <div class="flex-1" />
 
+      <PalettePicker />
       <LanguagePicker />
 
       <template v-if="loggedIn">
