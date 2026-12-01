@@ -46,6 +46,7 @@ Modules:
 | `vault/` | the Note: visibility, slugs, the graph, backlinks | `GET\|POST /api/notes`, `GET\|PUT\|DELETE /api/notes/{key}`, `GET /api/notes/{key}/backlinks`, `GET /api/notes/tree`, `GET /api/graph` |
 | `auth/` | sign-in (Google, dev), sessions, the allow-list | `/api/auth/google`, `/callback`, `/me`, `/refresh`, `/logout`, `/config`, `/dev` |
 | `token/` | personal API tokens for ai-chat | `GET\|POST /api/tokens`, `DELETE /api/tokens/{id}` |
+| `files/` | images uploaded into notes | `POST /api/files`, `GET /api/files/{id}` |
 | `prompts/` | ai-chat's "Notes overview" prompt | `GET /api/prompts/notes` |
 | `mcp/` | the MCP server for ai-chat | `/api/mcp` (Streamable HTTP) |
 | `shared/` | config, pool, migrations, logging, errors, the app factory, pages | `/health`, `/api/health`, `/robots.txt`, `/sitemap.xml`, the SPA |
@@ -85,6 +86,8 @@ Files outside the list above, each one idea too long for `models.py`:
 Cross-module imports are one-way and explicit:
 
 - `prompts/` reads notes through the vault's **port** and use cases.
+- `files/` asks the vault's **port** who may read a file
+  (`NoteRepository.file_reach`): the visibility rule stays in vault/.
 - `mcp/tools.py` builds every tool from a vault **use case** — a tool cannot
   do anything the HTTP API would refuse, for the same reason and in the same
   code.
@@ -308,6 +311,44 @@ tier scope, so a shared note is never listed. MCP `list_backlinks` (`{id}` →
   backfill. On ~2000 notes the p50 is about 1.5 ms, and a hub with ~40
   linking notes takes about 30 ms.
 
+### Files (images)
+
+`POST /api/files` (multipart `file`; a session or an API token) answers
+`{id, url, markdown, mime, size, width, height}`; `GET /api/files/{id}` serves
+the bytes. Migration 000008: the `files` table (`bytea`, one row per owner and
+sha256 — the same bytes again are the same file) and `note_file_ids(content)`,
+a GIN-indexed function over `notes` and `note_translations`.
+
+- **What is taken** is `files/models.py`'s `image_from`: PNG, JPEG, GIF, WebP
+  or AVIF by the magic bytes, at most 10 MiB (413 `file_too_large`, else 415
+  `unsupported_image`). The name and Content-Type are never asked; SVG is
+  refused.
+- **A note names a file** by the root-absolute path `/api/files/<uuid>`,
+  anywhere in its text — code too (`referenced_files`, the SQL function's
+  rule). No table of references: the index is kept by Postgres on every write,
+  whatever writes, as for backlinks.
+- **Who may read a file** is decided by the notes: `NoteRepository.file_reach`
+  asks, through `visible_to` with the by-link scope a note's page has,
+  whether the viewer may read a note (or a version of one) that names it, and
+  whether a PUBLIC one does. The uploader may always read their own. Anybody
+  else is 404, as for a file that is not there.
+- **Headers:** the sniffed type, `nosniff`, `Content-Security-Policy:
+  default-src 'none'; sandbox`, `Content-Disposition: inline`, the sha256 as
+  ETag (`If-None-Match` → 304, after the access check), a year's cache —
+  `public` only when a PUBLIC note names it and the request is anonymous (a
+  signed-in answer may carry a renewed session's cookie), else `private`.
+- **The sweep** removes uploads that no live note or version names, a week
+  (`ORPHAN_GRACE`) after their last upload: at boot, and on each upload for
+  the uploader's own. It probes the index once with every stale id (`&&`); a
+  correlated `EXISTS` per file was planned as a scan of the vault.
+- **Crawlers:** the pre-render writes an uploaded image at
+  `NOTES_SITE_URL`, and the first image a preview could fetch is the page's
+  `og:image` in place of the site's.
+- **Snippets and excerpts** leave pictures out (`models.without_pictures`):
+  `![…](…)` and data: URIs are no words to show.
+- `scripts/extract_images.py` moves old pasted `data:` images into files (see
+  its docstring; a dry run unless `--apply`).
+
 ---
 
 ## Tests
@@ -362,6 +403,7 @@ whole app with any environment on top of a working default.
 | Run locally | `uvicorn notes.shared.api.main:create_app --factory --reload` |
 | Seed (dev only) | `NOTES_DATABASE_URL=… python scripts/seed.py` |
 | Import SSO users (cut-over) | `NOTES_DATABASE_URL=… python scripts/import_sso_users.py <sso url> [--dry-run]` |
+| Move pasted images into files | `NOTES_DATABASE_URL=… python scripts/extract_images.py [--apply]` |
 
 ## Before calling a task done
 
