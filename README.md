@@ -40,6 +40,21 @@ read, create, edit and delete notes.
   personal API token. Its `writing_guide` tool tells the model how to write a
   note the app draws in full: charts, diagrams, links between notes, folds,
   tags.
+- **Links as you type:** `[[` in the editor lists the notes by title, and
+  `[[Title#` that note's headings; the choice is written as a plain
+  `[Title](/slug)` link, which backlinks, crawlers and MCP already read.
+- **A quick switcher:** Ctrl/⌘ K — or Ctrl/⌘ O, which the editor's text
+  leaves free, or the header's search button — goes to a note by its title
+  (those opened lately first) or by its text, starts a note, and switches the
+  theme or the language.
+- **Templates:** a new note can start from a starter (meeting notes, a
+  decision record, a how-to, a daily log, reading notes) or from any note
+  tagged `template`, with `{{date}}`, `{{time}}` and `{{title}}` filled in.
+- **A note's own graph:** under a note, the notes it links to and those
+  linking to it, as a small force graph.
+- **Export:** a note as a Markdown file with YAML front matter, or printed /
+  saved as a PDF through a print stylesheet; a folder or the whole vault as
+  a zip of Markdown files (`GET /api/export`, signed in).
 
 The note-taking experience is inspired by **[Obsidian](https://obsidian.md)**.
 Where Obsidian is a local-first, single-user desktop app, this is a web,

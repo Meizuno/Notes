@@ -88,6 +88,9 @@ In short:
   `PROSE` table in `lib/prose.ts`. Reuse these; don't add one-off colours.
 - `index.html` carries the markers the server's SEO module rewrites:
   `<!--notes:head-->…<!--/notes:head-->` and `<!--notes:app-->`. Keep them.
+- **Name icons in `.vue` files.** The icon bundle is gathered by scanning
+  components for `i-lucide-*`; a name that is only in a `.ts` file is not
+  bundled and is fetched from the Iconify API at runtime.
 
 ## Development
 
