@@ -65,6 +65,8 @@ Files outside the list above, each one idea too long for `models.py`:
 | `shared/api/seo.py`, `shared/api/spa.py` | the head and pre-render for crawlers; the page rules |
 | `shared/charts.py` | a `chart` fence, read by the client's rules, for the pre-render's table |
 | `shared/diagrams.py` | a `mermaid` fence, read by the client's rules, for the pre-render's list of links or messages |
+| `shared/callouts.py` | a `> [!TYPE]` callout's marker and the client's types, for the pre-render's label and the snippets |
+| `shared/formulas.py` | `$…$` math by the client's (pandoc's) rules, for the pre-render's code |
 
 ---
 
@@ -268,11 +270,17 @@ route so the body is validated before the session, as the Nuxt handlers did.
   server's `instructions` at initialize (short, for a client that gives them
   to its model) and the `writing_guide` tool (whole, for any client — ai-chat
   passes tools, not instructions). It states the chart syntax, the mermaid
-  diagrams, folds, links between notes and the HTML allowed; keep it in step
-  with the client, which draws them (a test holds the chart types, settings
-  and series limit to shared/charts.py, the diagram types to
-  shared/diagrams.py's `MERMAID_KEYWORDS` — which another holds to the
-  client's list — and the languages and statuses to vault/models.py).
+  diagrams, footnotes, callouts, math, folds, links between notes and the
+  HTML allowed; keep it in step with the client, which draws them (a test
+  holds the chart types, settings and series limit to shared/charts.py, the
+  diagram types to shared/diagrams.py's `MERMAID_KEYWORDS` — which another
+  holds to the client's list — the callout types to shared/callouts.py's
+  `CALLOUT_TYPES`, held to the client's the same way, and the languages and
+  statuses to vault/models.py).
+- **A snippet and an excerpt** (`make_snippet`, `make_excerpts`) are cut
+  from the note's text without the markers a reader never sees: a callout's
+  `[!TYPE]`, the `$$` around a formula, a footnote's `[^label]` and
+  `[^label]:` (`models.readable`).
 - Slugs are fixed at creation and come from `vault/slugs.py`, which must keep
   giving `tests/vault/slug_cases.json`'s answers.
 
@@ -293,8 +301,9 @@ tier scope, so a shared note is never listed. MCP `list_backlinks` (`{id}` →
   ending where the key does (`#`, `?`, `)`, `>`, a quote, white space), so
   `/ddd` is not `/ddd-overview`. It may be inline (`[t](/slug)`), by
   reference (`[ref]: /slug`, its use shown) or HTML (`<a href="/slug">`).
-  Any version of a note counts. A note's links to itself do not, and nor
-  does a link in a fenced block, a code span or an HTML comment. An indented
+  Any version of a note counts, and so does a link in a footnote's text or
+  a callout. A note's links to itself do not, and nor does a link in a
+  fenced block, a code span or an HTML comment. An indented
   code block is not read as code: four spaces in are as often a nested list.
 - **Found at read time, in two steps.** Migration 000006's GIN index on
   `note_link_keys(content)`, over `notes` and `note_translations`, gives the

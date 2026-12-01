@@ -23,6 +23,9 @@ read, create, edit and delete notes.
 - **Diagrams** are drawn from a fenced `mermaid` block: flowcharts and
   sequence diagrams in Mermaid's syntax, read and drawn by the app itself, in
   its own look ([below](#diagrams)).
+- **Footnotes, callouts and math:** `[^1]` sources listed at the end of a
+  note, GitHub's and Obsidian's `> [!NOTE]` boxes, and TeX between dollars,
+  drawn by KaTeX ([below](#footnotes-callouts-and-math)).
 - **Linked from:** under a note, the notes that link to it (`[text](/slug)`,
   by id, by reference or as HTML; not from code), each with the line its link
   is in. ai-chat asks the same through MCP (`list_backlinks`).
@@ -38,8 +41,8 @@ read, create, edit and delete notes.
   (`set_translation`).
 - **ai-chat** reads and writes the vault through an MCP endpoint, with a
   personal API token. Its `writing_guide` tool tells the model how to write a
-  note the app draws in full: charts, diagrams, links between notes, folds,
-  tags.
+  note the app draws in full: charts, diagrams, footnotes, callouts, math,
+  links between notes, folds, tags.
 
 The note-taking experience is inspired by **[Obsidian](https://obsidian.md)**.
 Where Obsidian is a local-first, single-user desktop app, this is a web,
@@ -113,18 +116,62 @@ flowchart LR
 - **Every diagram** has a "Text version" toggle: its links or its messages
   as a list. Search engines get that list in a public note's pre-render.
 
+## Footnotes, callouts and math
+
+The editor's toolbar has a **Footnote**, a **Callout** and a **Formula**
+button for each.
+
+````md
+Event sourcing keeps every change.[^fowler] Replaying them rebuilds state.[^1]
+
+[^fowler]: [Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html), 2005.
+[^1]: A definition goes on over the lines indented under it.
+
+> [!WARNING]
+> Back up the database before migrating.
+
+> [!tip]- A title of its own, folded
+> Any Markdown in the body: lists, code, a chart.
+
+The sum $\sum_{i=1}^n i$ is
+
+$$
+\frac{n(n+1)}{2}
+$$
+````
+
+- **Footnotes** — `[^1]` or `[^name]`, and `[^1]: text` anywhere — are
+  numbered by first reference across the whole note, and listed after its
+  last section, outside every fold, each with a way back (↩) to its
+  references. A reference to an undefined label stays text; an unused
+  definition is still listed. Labels match case aside.
+- **Callouts** are GitHub's alerts — `NOTE`, `TIP`, `IMPORTANT`, `WARNING`,
+  `CAUTION`, in any case — each in a theme colour with its icon. Obsidian's
+  extras work too: words after the marker are the title, `-` folds it and
+  `+` makes it foldable but open (a `<details>`). Any other type is drawn as a
+  NOTE under its own name. The body is any Markdown, a chart included.
+- **Math** is TeX: `$…$` inline, `$$…$$` on lines of its own, or a fenced
+  `math` block. A price is not math, by pandoc's rules: the opening `$` is
+  not followed by a space, the closing `$` follows no space and comes before
+  no digit, and `\$` is a dollar. Never inside code. KaTeX turns it into
+  MathML, which the browser draws itself; a formula KaTeX cannot read shows
+  its source, marked as an error, and the note goes on.
+- **Search engines** get footnotes as a list at the end, a callout as a
+  quote with its type in bold, and a formula's TeX as code.
+
 ## Stack
 
 - **Server:** Python 3.12, FastAPI, asyncpg (raw SQL), pydantic, structlog.
   - The official MCP SDK serves `/api/mcp`.
-  - markdown-it and nh3 do the sanitized pre-render for crawlers.
+  - markdown-it (with mdit-py-plugins' footnotes and `$$` blocks) and nh3 do
+    the sanitized pre-render for crawlers.
 - **Client:** Vue 3, Vite, TypeScript, [@nuxt/ui](https://ui.nuxt.com) v4
   (through its Vite plugin), Tailwind v4, in the look of the author's other
   apps.
   - marked and DOMPurify render Markdown, and shiki highlights code.
   - d3-force draws the graph, d3-scale and d3-shape draw charts, and dagre
-    lays out flowcharts. The charts, the diagrams and shiki load only with a
-    note that needs them.
+    lays out flowcharts. KaTeX draws math, as MathML. The charts, the
+    diagrams, KaTeX and shiki load only with a note that needs them.
 - **Database:** PostgreSQL: full-text search for words, and `pg_trgm` for text
   inside words.
 - **Sign-in:** Google, limited to an allow-list of e-mails.
