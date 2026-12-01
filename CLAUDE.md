@@ -49,6 +49,9 @@ In short:
   "Languages".
 - Sign-in is the app's own: Google only, limited to `NOTES_ALLOWED_EMAILS`.
   ai-chat uses personal API tokens (`notes_pat_…`) as `Authorization: Bearer`.
+- **Every write to a note keeps the state it replaced** (`note_revisions`,
+  migration 000007), inside the repository's writes, so no path can skip it;
+  only whoever may edit the note may read it. See server/AGENTS.md, "History".
 
 ## The client
 
@@ -86,6 +89,9 @@ In short:
   theme lives in two places: the `ui:` block in `vite.config.ts` and the top
   of `assets/main.css`. Markdown's look is the
   `PROSE` table in `lib/prose.ts`. Reuse these; don't add one-off colours.
+- **A diff is text too.** The history panel compares a note's old state with
+  the current one through `lib/diff.ts` and builds it with text
+  interpolation; old states are as untrusted as the note.
 - `index.html` carries the markers the server's SEO module rewrites:
   `<!--notes:head-->…<!--/notes:head-->` and `<!--notes:app-->`. Keep them.
 

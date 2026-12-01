@@ -65,6 +65,7 @@ Files outside the list above, each one idea too long for `models.py`:
 | `shared/api/seo.py`, `shared/api/spa.py` | the head and pre-render for crawlers; the page rules |
 | `shared/charts.py` | a `chart` fence, read by the client's rules, for the pre-render's table |
 | `shared/diagrams.py` | a `mermaid` fence, read by the client's rules, for the pre-render's list of links or messages |
+| `vault/sections.py` | a note's sections as the client finds them, for MCP to read, replace or add to |
 
 ---
 
@@ -264,6 +265,9 @@ route so the body is validated before the session, as the Nuxt handlers did.
   note's versions in other languages (see Languages) add `language` to
   get_note, create_note and update_note, and two tools, `set_translation` and
   `delete_translation`; and `list_backlinks` (see Backlinks below) is new.
+- **More MCP, added since** (see History below): `edit_note`, `get_note`'s
+  `section`, and `list_revisions`, `get_revision`, `restore_revision`;
+  update_note's description now points at edit_note.
 - **What a model is told about writing a note** is `mcp/guide.py`: the
   server's `instructions` at initialize (short, for a client that gives them
   to its model) and the `writing_guide` tool (whole, for any client — ai-chat
@@ -307,6 +311,81 @@ tier scope, so a shared note is never listed. MCP `list_backlinks` (`{id}` →
   save and translation. Postgres keeps the index, and building it was the
   backfill. On ~2000 notes the p50 is about 1.5 ms, and a hub with ~40
   linking notes takes about 30 ms.
+
+### History
+
+Migration 000007, `note_revisions`. Every write to a note keeps the state it
+replaces, so one bad save — an agent's update_note over the whole text — can
+be undone.
+
+- **Where.** In the repository's three writes (`update`, `save_translation`,
+  `delete_translation`), in one transaction: the note's row is taken first
+  (`SELECT … FOR UPDATE`), then one statement writes and keeps the state it
+  replaced — `prior` in its CTE, which sees the row as it was before. Every
+  write path is a use case over those three: the editor's PUTs, MCP's
+  update_note, set_translation, delete_translation and edit_note, and a
+  restore. `FakeNoteRepository` keeps the same rules.
+- **When.** Only when something the state holds changed. Folding a section is
+  no change: the note view saves a fold as a `<!-- collapsed -->` marker,
+  and the comparison leaves the markers out (`models.unfolded`, `_UNFOLDED`).
+  A new translation replaces nothing and keeps nothing; a deleted one is kept.
+- **What.** Title, description and text; for the note as written also its
+  folder, tags, status, visibility, sharing and language. Who made the
+  change (`author_id`, the users table's name for it) and how: through an
+  API token, by its name (`token_name`, from `get_principal`), or in the app
+  (null). A session's MCP call counts as the app.
+- **How much.** The newest 100 states per version, the oldest going first
+  once the version's history passes 20 million characters — but never fewer
+  than the newest 10 (`models.REVISIONS_*`): a note with pasted images is
+  megabytes a state. A revision goes with its note's row; a soft-deleted
+  note keeps its history, as out of reach as the note.
+- **Who.** Only whoever may edit the note: the tier scope, never by link —
+  an old state may hold what was taken out on purpose, and a PUBLIC note's
+  readers must not see it. A note out of that reach is 404, as PUT answers.
+- **Restore** writes the state back through UpdateNote or SaveTranslation, so
+  the state it replaces is kept and the restore can be undone. It brings
+  back the text and the filing (title, description, text, folder, tags,
+  status), never who may read the note (visibility, sharing) nor its
+  language: an old text must not publish a note made private since.
+
+HTTP, all behind a session (401) and the edit scope (404):
+
+- `GET /api/notes/{key}/revisions[?lang=]` → `[{id, language, original,
+  created_at, author, yours, via, token, title, size}]`, newest first.
+  `?lang=` names the version — the note as written when it is the note's own
+  language or absent, else its version in it (a deleted one included). Never
+  the cookie: a history is asked for by version. 400 for another language.
+- `GET /api/notes/{key}/revisions/{id}` → the row plus `description, content,
+  folder, tags, status, visibility, is_shared` (the last five null in a
+  translation's). 404 `not_found` when it is not this note's.
+- `POST /api/notes/{key}/revisions/{id}/restore` → the note in that version,
+  as PUT answers it.
+
+MCP (`mcp/tools.py`), as the same use cases:
+
+- `edit_note {id, language?, edits?: [{old_text, new_text}], section?,
+  replace_section?, append?, title?}` → `{id, language, title, updated_at}`.
+  The edits are made in order, each to the text the last left; an old_text
+  must occur exactly once (overlapping matches count), else nothing is
+  written and the error names the edit and how often it matched. Then the
+  section's body is replaced, or `append` goes at the end of the section —
+  after its subsections — or of the note; a list item after a list item, or
+  a row after a table row, continues it, anything else is a block of its
+  own. One write, through UpdateNote or SaveTranslation (`EditNoteUseCase`).
+- `get_note {…, section}` answers `{id, slug, title, language, updated_at,
+  section: {heading, anchor, content}}` — never under `content`, so it
+  cannot be sent back to update_note as the whole text.
+- A section is found as the client finds one (`vault/sections.py`):
+  markdown-source.ts's headings, markdown.ts's anchors (`-1`, `-2` for
+  repeats), by anchor, the heading's words in any case, or its line. Up to
+  the next heading of its level or higher. A name that is no section, or
+  several, lists the anchors there are.
+- `list_revisions {id, language?}` → `{items: [{id, created_at, author, via,
+  token, language, title, size}]}`; `get_revision {id, revision}` → that plus
+  `description, content, folder, tags, status, visibility`;
+  `restore_revision {id, revision}` → `{id, language, title, updated_at}`.
+- Every MCP write is attributed to the caller's token. The tool histogram
+  labels a call by the tool's name (`server.TOOL_NAMES`), the new ones too.
 
 ---
 
