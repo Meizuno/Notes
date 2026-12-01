@@ -345,4 +345,18 @@ describe("the app", () => {
     await settle();
     expect(root.querySelector("main")?.textContent).toContain("Page not found");
   });
+
+  it("opens the quick switcher with Ctrl+K, the notes opened lately first", async () => {
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
+    // Its chunk is fetched the first time it is opened.
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull(), { timeout: 5000 });
+    await settle();
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("Recently opened");
+    expect(dialog.textContent).toContain("First note");
+    expect(dialog.textContent).toContain("Go to the graph");
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
 });

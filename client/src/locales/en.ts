@@ -309,6 +309,26 @@ const en = {
     link: "insert the link",
     close: "close",
   },
+  // The quick switcher (Ctrl/⌘ K): notes, their text, and the app's actions.
+  palette: {
+    open: "Search and commands",
+    title: "Quick switcher",
+    description: "Go to a note, or do something.",
+    placeholder: "Go to a note, or type a command…",
+    recent: "Recently opened",
+    notes: "Notes",
+    content: "In the text",
+    actions: "Actions",
+    newNote: "New note",
+    home: "Go to the graph",
+    theme: "Theme",
+    darkTheme: "Switch to the dark theme",
+    lightTheme: "Switch to the light theme",
+    empty: "Nothing found.",
+    move: "move",
+    choose: "open",
+    close: "close",
+  },
   // Taking notes out: one as a file, the page on paper, a folder as a zip.
   export: {
     menu: "More actions",
