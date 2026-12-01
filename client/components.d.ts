@@ -18,6 +18,7 @@ declare module 'vue' {
     BrandMark: typeof import('./src/components/BrandMark.vue')['default']
     ConfirmDialog: typeof import('./src/components/ConfirmDialog.vue')['default']
     DevSignIn: typeof import('./src/components/DevSignIn.vue')['default']
+    ForceGraph: typeof import('./src/components/ForceGraph.vue')['default']
     HomeGraphView: typeof import('./src/components/HomeGraphView.vue')['default']
     HomeTreeView: typeof import('./src/components/HomeTreeView.vue')['default']
     LanguagePicker: typeof import('./src/components/LanguagePicker.vue')['default']

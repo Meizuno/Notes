@@ -337,6 +337,24 @@ p {
   --kb-chart-4: var(--color-lime-600, oklch(64.8% 0.2 131.684));
 }
 
+/* ───── Graphs (components/ForceGraph.vue) ──────────────────────────
+   A top-level folder's hue in the home graph and in a note's own graph
+   (lib/graph-colors.ts): the charts' series, which are far apart and suit
+   both modes, and two mixes of them for a vault with more folders than
+   that. Notes at the root are the neutral. Restyle these, not the graphs. */
+:root,
+.dark {
+  --kb-graph-1: var(--kb-chart-2);
+  --kb-graph-2: var(--kb-chart-3);
+  --kb-graph-3: var(--kb-chart-4);
+  --kb-graph-4: var(--kb-chart-5);
+  --kb-graph-5: var(--kb-chart-6);
+  --kb-graph-6: var(--kb-chart-1);
+  --kb-graph-7: color-mix(in oklab, var(--kb-chart-3) 55%, var(--kb-chart-4));
+  --kb-graph-8: color-mix(in oklab, var(--kb-chart-2) 50%, var(--kb-chart-6));
+  --kb-graph-root: var(--ui-text-muted);
+}
+
 /* ───── Diagrams (src/lib/mermaid.ts) ───────────────────────────────
    A node, a participant, a note: the app's notice tint, bg-primary/8,
    mixed into the card's own colour so that it is opaque — a lifeline or a
