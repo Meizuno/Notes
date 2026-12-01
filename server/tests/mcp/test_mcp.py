@@ -621,3 +621,9 @@ class TestTheWritingGuide:
 
     def test_and_the_fold_marker_the_client_reads(self):
         assert "<!-- collapsed -->" in WRITING_GUIDE
+
+    def test_and_that_a_note_tagged_template_is_one(self):
+        assert "tagged `template`" in WRITING_GUIDE
+        assert "`#template`" in WRITING_GUIDE
+        for placeholder in ("{{date}}", "{{title}}"):
+            assert f"`{placeholder}`" in WRITING_GUIDE
