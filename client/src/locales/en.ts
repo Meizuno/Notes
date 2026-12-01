@@ -160,6 +160,7 @@ const en = {
       footnote: "Footnote",
       callout: "Callout",
       math: "Formula",
+      insert: "Insert",
     },
     // What a formatting button types when nothing is selected.
     sample: {

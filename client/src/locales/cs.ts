@@ -145,6 +145,7 @@ const cs: Messages = {
       footnote: "Poznámka pod čarou",
       callout: "Zvýrazněný blok",
       math: "Vzorec",
+      insert: "Vložit",
     },
     sample: {
       bold: "tučný text",

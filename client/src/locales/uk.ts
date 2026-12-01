@@ -145,6 +145,7 @@ const uk: Messages = {
       footnote: "Виноска",
       callout: "Врізка",
       math: "Формула",
+      insert: "Вставити",
     },
     sample: {
       bold: "жирний текст",
