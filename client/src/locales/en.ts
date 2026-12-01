@@ -354,6 +354,89 @@ const en = {
     restoreFailed: "It could not be restored",
     back: "All versions",
   },
+  // The `[[` list in the editor: a note to link to, found by its title.
+  linkSuggest: {
+    label: "Notes to link to",
+    headingsIn: "Headings in “{title}”",
+    loading: "Loading…",
+    noMatch: "No note has a title like that.",
+    noHeadings: "No heading matches.",
+    move: "move",
+    link: "insert the link",
+    close: "close",
+  },
+  // The quick switcher (Ctrl/⌘ K): notes, their text, and the app's actions.
+  switcher: {
+    open: "Search and commands",
+    title: "Quick switcher",
+    description: "Go to a note, or do something.",
+    placeholder: "Go to a note, or type a command…",
+    recent: "Recently opened",
+    notes: "Notes",
+    content: "In the text",
+    actions: "Actions",
+    newNote: "New note",
+    home: "Go to the graph",
+    theme: "Theme",
+    darkTheme: "Switch to the dark theme",
+    lightTheme: "Switch to the light theme",
+    empty: "Nothing found.",
+    move: "move",
+    choose: "open",
+    close: "close",
+  },
+  // What a new note starts from. A starter's title and text are filled in
+  // when it is used: {{date}}, {{time}} and {{title}} stay as they are here,
+  // in every language.
+  templates: {
+    label: "Template",
+    search: "Find a template…",
+    blank: "Blank",
+    replaceTitle: "Replace what you wrote?",
+    replaceDescription: "The template's text takes the place of the text in the editor.",
+    replace: "Replace",
+    failed: "That template could not be opened.",
+    builtin: {
+      meeting: {
+        name: "Meeting notes",
+        title: "Meeting {{date}}",
+        content: "**When:** {{date}} {{time}}\n**Who:** \n\n## Agenda\n\n1. \n\n## Notes\n\n## Decisions\n\n- \n\n## Action items\n\n- [ ] \n",
+      },
+      decision: {
+        name: "Decision record (ADR)",
+        title: "",
+        content: "**Status:** proposed · **Date:** {{date}}\n\n## Context\n\nWhat is the situation, and what forces are at play?\n\n## Decision\n\nWhat we will do, said plainly.\n\n## Consequences\n\nWhat becomes easier, what becomes harder, and what we will watch.\n\n## Alternatives considered\n\n- \n",
+      },
+      howto: {
+        name: "How-to",
+        title: "",
+        content: "What this gets done, in a sentence.\n\n## Before you start\n\n- \n\n## Steps\n\n1. \n2. \n3. \n\n## Check that it worked\n\n## If something goes wrong\n\n- \n",
+      },
+      daily: {
+        name: "Daily log",
+        title: "Log {{date}}",
+        content: "## Done\n\n- \n\n## Doing\n\n- [ ] \n\n## Blocked by\n\n- \n\n## Learned\n\n- \n",
+      },
+      reading: {
+        name: "Reading notes",
+        title: "",
+        content: "**Source:** \n**Author:** \n**Read:** {{date}}\n\n## In a paragraph\n\n## Key ideas\n\n- \n\n## Quotes\n\n> \n\n## What I will do with it\n\n- \n",
+      },
+    },
+  },
+  // The small graph under a note: the notes it links to and from.
+  localGraph: {
+    title: "Graph",
+    count: { one: "{n} note", other: "{n} notes" } as Plural,
+  },
+  // Taking notes out: one as a file, the page on paper, a folder as a zip.
+  export: {
+    menu: "More actions",
+    markdown: "Download as Markdown",
+    print: "Print / PDF",
+    folder: "Export folder",
+    all: "Export all notes",
+  },
 };
 
 export default en;

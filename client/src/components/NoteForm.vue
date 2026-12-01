@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { useToast } from "@nuxt/ui/composables";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef, watch } from "vue";
 
 import { useImagePaste, type TextareaHost } from "../composables/useImagePaste";
 import { UPLOAD_TYPES } from "../composables/useImageUpload";
+import { useLinkSuggest } from "../composables/useLinkSuggest";
 import { useMarkdownFormatter } from "../composables/useMarkdownFormatter";
 import { useScrollSync } from "../composables/useScrollSync";
 import { useStickyTables } from "../composables/useStickyTables";
@@ -11,6 +12,7 @@ import { useVault } from "../composables/useVault";
 import { LOCALE_FLAGS, LOCALE_NAMES, LOCALES, t } from "../lib/i18n";
 import { applyMarkdown, type MarkdownAction } from "../lib/markdown-edit";
 import { NOTE_STATUSES, type Language, type NoteStatus, type Visibility } from "../lib/types";
+import LinkSuggest from "./LinkSuggest.vue";
 import MarkdownPreview from "./MarkdownPreview.vue";
 
 const props = defineProps<{
@@ -149,6 +151,11 @@ const { active: scrollSynced } = useScrollSync({
   pane: previewPane,
   text: displayContent,
 });
+
+// `[[` lists the vault's notes at the caret and writes the chosen one in as
+// a Markdown link (useLinkSuggest).
+const editorBox = useTemplateRef<HTMLElement>("editorBox");
+const links = reactive(useLinkSuggest({ editor: () => textareaEl(), text: displayContent, box: editorBox }));
 
 // ── the toolbar ─────────────────────────────────────────────────────────────
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -332,6 +339,10 @@ function onSubmit() {
         />
         <span v-if="!canDeleteTranslation" class="text-muted">{{ t("editor.fromOriginal") }}</span>
       </div>
+      <!-- What the page adds above the fields: the new note's template. -->
+      <div v-if="$slots.template" class="mt-1.5">
+        <slot name="template" />
+      </div>
       <div class="mt-2 grid gap-2" :class="translation ? '' : 'sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]'">
         <!-- Native autocomplete: existing folders are offered as the path is
              typed, and any new path is accepted. Slashes nest. -->
@@ -449,6 +460,7 @@ function onSubmit() {
       <div class="grid min-h-0 flex-1 lg:grid-cols-2 lg:divide-x lg:divide-default/60">
         <!-- A dragged file shows where it will go. -->
         <div
+          ref="editorBox"
           class="relative min-h-0 transition-colors"
           :class="[mode === 'preview' ? 'hidden lg:block' : '', dragging ? 'bg-primary/5 ring-2 ring-inset ring-primary/40' : '']"
         >
@@ -468,6 +480,17 @@ function onSubmit() {
             :ui="{
               base: 'h-full min-h-[50dvh] resize-none overscroll-contain px-4 py-4 font-mono text-sm leading-relaxed sm:px-5 lg:min-h-0',
             }"
+          />
+          <LinkSuggest
+            v-if="links.open && links.placement"
+            :id="links.listId"
+            :items="links.items"
+            :active="links.active"
+            :placement="links.placement"
+            :status="links.status"
+            :headings-of="links.target?.title ?? null"
+            @choose="links.choose"
+            @hover="links.hover"
           />
         </div>
         <div

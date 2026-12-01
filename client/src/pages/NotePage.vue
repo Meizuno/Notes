@@ -5,7 +5,9 @@ import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import NoteBacklinks from "../components/NoteBacklinks.vue";
 import NoteContent from "../components/NoteContent.vue";
+import NoteExportMenu from "../components/NoteExportMenu.vue";
 import NoteForm from "../components/NoteForm.vue";
+import NoteGraph from "../components/NoteGraph.vue";
 import NoteToc from "../components/NoteToc.vue";
 import NoteTocMenu from "../components/NoteTocMenu.vue";
 import { useAuth } from "../composables/useAuth";
@@ -340,6 +342,7 @@ const tier = computed(() => {
                 :aria-label="t('note.copyLink')"
                 @click="copyLink"
               />
+              <NoteExportMenu :note="noteMeta" />
               <template v-if="loggedIn">
                 <UButton
                   icon="i-lucide-pencil"
@@ -481,6 +484,7 @@ const tier = computed(() => {
         </div>
 
         <NoteBacklinks v-if="backlinks.length" :items="backlinks" class="mt-4 sm:mt-5" />
+        <NoteGraph :note="noteMeta" :backlinks="backlinks" class="mt-4 sm:mt-5" />
 
         <NoteHistory v-if="historyAsked" v-model:open="historyOpen" :note="noteMeta" @restored="onRestored" />
 

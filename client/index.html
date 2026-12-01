@@ -34,25 +34,31 @@
 
     <!-- Follow the OS light/dark preference: set the `dark` class before first
          paint (no flash) and keep it in sync if the system theme changes. The
-         Nuxt app's color mode did the same, with no switch in the UI. Then the
-         palette, the same way. -->
+         Nuxt app's color mode did the same, with no switch in the UI. A theme
+         picked in the quick switcher (composables/useTheme.ts) is kept in
+         localStorage and wins over the system's. Then the palette, chosen in
+         the header (lib/palette.ts), the same way. -->
     <script>
       (function () {
         try {
           var mq = matchMedia("(prefers-color-scheme: dark)");
+          var picked = function () {
+            try { return localStorage.getItem("notes:theme"); } catch (e) { return null; }
+          };
           var apply = function (dark) {
             document.documentElement.classList.toggle("dark", dark);
             document.documentElement.style.colorScheme = dark ? "dark" : "light";
           };
-          apply(mq.matches);
-          mq.addEventListener("change", function (e) { apply(e.matches); });
+          var saved = picked();
+          apply(saved ? saved === "dark" : mq.matches);
+          mq.addEventListener("change", function (e) { if (!picked()) apply(e.matches); });
         } catch (e) {}
         // The palette chosen in the header (lib/palette.ts), before first
         // paint too; "calm" unless this browser chose another.
         var palette = "calm";
         try {
-          var saved = localStorage.getItem("notes-palette");
-          if (saved === "classic" || saved === "quiet") palette = saved;
+          var chosen = localStorage.getItem("notes:palette");
+          if (chosen === "classic" || chosen === "quiet") palette = chosen;
         } catch (e) {}
         document.documentElement.setAttribute("data-palette", palette);
       })();

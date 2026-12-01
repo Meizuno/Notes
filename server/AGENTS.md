@@ -43,7 +43,7 @@ Modules:
 
 | module | what it owns | endpoints |
 |---|---|---|
-| `vault/` | the Note: visibility, slugs, the graph, backlinks | `GET\|POST /api/notes`, `GET\|PUT\|DELETE /api/notes/{key}`, `GET /api/notes/{key}/backlinks`, `GET /api/notes/tree`, `GET /api/graph` |
+| `vault/` | the Note: visibility, slugs, the graph, backlinks | `GET\|POST /api/notes`, `GET\|PUT\|DELETE /api/notes/{key}`, `GET /api/notes/{key}/backlinks`, `GET /api/notes/tree`, `GET /api/graph`, `GET /api/export` |
 | `auth/` | sign-in (Google, dev), sessions, the allow-list | `/api/auth/google`, `/callback`, `/me`, `/refresh`, `/logout`, `/config`, `/dev` |
 | `token/` | personal API tokens for ai-chat | `GET\|POST /api/tokens`, `DELETE /api/tokens/{id}` |
 | `files/` | images uploaded into notes | `POST /api/files`, `GET /api/files/{id}` |
@@ -67,6 +67,7 @@ Files outside the list above, each one idea too long for `models.py`:
 | `shared/charts.py` | a `chart` fence, read by the client's rules, for the pre-render's table |
 | `shared/diagrams.py` | a `mermaid` fence, read by the client's rules, for the pre-render's list of links or messages |
 | `vault/sections.py` | a note's sections as the client finds them, for MCP to read, replace or add to |
+| `vault/export.py` | the zip of Markdown files `GET /api/export` streams: front matter, paths, the stdlib zip |
 
 ---
 

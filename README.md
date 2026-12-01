@@ -52,6 +52,21 @@ read, create, edit and delete notes.
   part of a note with `edit_note` (exact replacements, a section, text added
   at the end) instead of sending all of it back, and can undo a change with
   `list_revisions` and `restore_revision`.
+- **Links as you type:** `[[` in the editor lists the notes by title, and
+  `[[Title#` that note's headings; the choice is written as a plain
+  `[Title](/slug)` link, which backlinks, crawlers and MCP already read.
+- **A quick switcher:** Ctrl/⌘ K — or Ctrl/⌘ O, which the editor's text
+  leaves free, or the header's search button — goes to a note by its title
+  (those opened lately first) or by its text, starts a note, and switches the
+  theme or the language.
+- **Templates:** a new note can start from a starter (meeting notes, a
+  decision record, a how-to, a daily log, reading notes) or from any note
+  tagged `template`, with `{{date}}`, `{{time}}` and `{{title}}` filled in.
+- **A note's own graph:** under a note, the notes it links to and those
+  linking to it, as a small force graph.
+- **Export:** a note as a Markdown file with YAML front matter, or printed /
+  saved as a PDF through a print stylesheet; a folder or the whole vault as
+  a zip of Markdown files (`GET /api/export`, signed in).
 
 The note-taking experience is inspired by **[Obsidian](https://obsidian.md)**.
 Where Obsidian is a local-first, single-user desktop app, this is a web,

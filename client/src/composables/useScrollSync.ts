@@ -1,6 +1,7 @@
 import { onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
 
 import { buildAnchors, previewScrollFor, type Anchor } from "../lib/scroll-sync";
+import { mirrorStyle } from "../lib/textarea";
 
 // The editor's preview scrolls with the text, and only with it: the wheel over
 // the preview scrolls the text, which carries the preview along. On while the
@@ -23,25 +24,6 @@ interface Options {
   query?: string;
 }
 
-const MIRRORED = [
-  "fontFamily",
-  "fontSize",
-  "fontWeight",
-  "fontStyle",
-  "fontVariant",
-  "letterSpacing",
-  "wordSpacing",
-  "lineHeight",
-  "textTransform",
-  "textIndent",
-  "tabSize",
-  "wordBreak",
-  "paddingTop",
-  "paddingRight",
-  "paddingBottom",
-  "paddingLeft",
-] as const;
-
 export function useScrollSync({ editor, pane, text, query = "(min-width: 64rem)" }: Options) {
   /** Whether the two scroll as one now. The pane drops its own scrollbar. */
   const active = ref(false);
@@ -56,21 +38,8 @@ export function useScrollSync({ editor, pane, text, query = "(min-width: 64rem)"
 
   /** Where each wanted line starts in the textarea, as a scrollTop. */
   function editorTops(ed: HTMLTextAreaElement, lines: number[]): number[] {
-    const style = getComputedStyle(ed);
     mirror ??= document.body.appendChild(document.createElement("div"));
-    const m = mirror.style;
-    for (const prop of MIRRORED) m[prop] = style[prop];
-    m.position = "absolute";
-    m.visibility = "hidden";
-    m.pointerEvents = "none";
-    m.top = "0";
-    m.left = "-99999px";
-    m.boxSizing = "content-box";
-    m.border = "0";
-    m.whiteSpace = "pre-wrap";
-    m.overflowWrap = "break-word";
-    const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-    m.width = `${Math.max(0, ed.clientWidth - padX)}px`;
+    const style = mirrorStyle(mirror, ed);
 
     const value = ed.value;
     const starts: number[] = [];

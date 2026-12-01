@@ -682,6 +682,12 @@ class TestTheWritingGuide:
         assert "edit_note" in INSTRUCTIONS
         assert "restore_revision" in INSTRUCTIONS
 
+    def test_and_that_a_note_tagged_template_is_one(self):
+        assert "tagged `template`" in WRITING_GUIDE
+        assert "`#template`" in WRITING_GUIDE
+        for placeholder in ("{{date}}", "{{title}}"):
+            assert f"`{placeholder}`" in WRITING_GUIDE
+
 
 # ── Partial edits and history ────────────────────────────────────────────────
 

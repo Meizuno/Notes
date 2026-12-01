@@ -345,4 +345,38 @@ describe("the app", () => {
     await settle();
     expect(root.querySelector("main")?.textContent).toContain("Page not found");
   });
+
+  it("offers a note's graph, folded, and its export menu", async () => {
+    await router.push(`/${NOTE.slug}`);
+    await settle();
+    // The note links to the second one, which links back: one neighbour.
+    const block = root.querySelector<HTMLElement>('main section[aria-labelledby="kb-local-graph"]')!;
+    const toggle = block.querySelector<HTMLButtonElement>("h2 button")!;
+    expect(toggle.textContent).toContain("Graph");
+    expect(toggle.textContent).toContain("1 note");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(root.querySelector('main button[aria-label="More actions"]')).not.toBeNull();
+  });
+
+  it("opens the quick switcher with Ctrl+K, the notes opened lately first", async () => {
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
+    // Its chunk is fetched the first time it is opened.
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull(), { timeout: 5000 });
+    await settle();
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("Recently opened");
+    expect(dialog.textContent).toContain("First note");
+    expect(dialog.textContent).toContain("Go to the graph");
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("starts a new note blank, a template picker beside it", async () => {
+    await router.push("/new");
+    await settle();
+    const main = root.querySelector("main")!;
+    expect(main.textContent).toContain("Template");
+    expect(main.textContent).toContain("Blank");
+  });
 });

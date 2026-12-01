@@ -150,3 +150,11 @@ class NoteRepository(Protocol):
         read, in the scope `find(..., by_link=True)` reads in; and whether a
         PUBLIC one is. Who may read a file is decided here, by the notes,
         never by a rule of the file's own."""
+
+    async def every_version(self, viewer: str, folder: str = "") -> list[Note]:
+        """Every note the viewer may see by the tier scope — under `folder`
+        and below it when one is given — each followed by its versions in
+        other languages, for the vault's export (vault/export.py). By folder,
+        then slug; a version reads as `find` gives it in its language. A
+        note shared by link is not the viewer's to export: it is never
+        listed, here either."""

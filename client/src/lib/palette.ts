@@ -21,7 +21,7 @@ export type Palette = (typeof PALETTES)[number];
 export const DEFAULT_PALETTE: Palette = "calm";
 
 /** The localStorage key — index.html's inline script reads the same one. */
-export const PALETTE_KEY = "notes-palette";
+export const PALETTE_KEY = "notes:palette";
 
 // What a phone's browser paints around the page: each palette's backdrop,
 // for light and dark (the classic one was the brand violet in both).

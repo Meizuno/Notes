@@ -576,6 +576,24 @@ html[data-palette="classic"].dark {
   --kb-chart-4: oklch(64.8% 0.2 131.684);
 }
 
+/* ───── Graphs (components/ForceGraph.vue) ──────────────────────────
+   A top-level folder's hue in the home graph and in a note's own graph
+   (lib/graph-colors.ts): the charts' series, which are far apart and suit
+   both modes, and two mixes of them for a vault with more folders than
+   that. Notes at the root are the neutral. Restyle these, not the graphs. */
+:root,
+.dark {
+  --kb-graph-1: var(--kb-chart-2);
+  --kb-graph-2: var(--kb-chart-3);
+  --kb-graph-3: var(--kb-chart-4);
+  --kb-graph-4: var(--kb-chart-5);
+  --kb-graph-5: var(--kb-chart-6);
+  --kb-graph-6: var(--kb-chart-1);
+  --kb-graph-7: color-mix(in oklab, var(--kb-chart-3) 55%, var(--kb-chart-4));
+  --kb-graph-8: color-mix(in oklab, var(--kb-chart-2) 50%, var(--kb-chart-6));
+  --kb-graph-root: var(--ui-text-muted);
+}
+
 /* ───── Diagrams (src/lib/mermaid.ts) ───────────────────────────────
    A node, a participant, a note: the app's notice tint, bg-primary/8,
    mixed into the card's own colour so that it is opaque — a lifeline or a
@@ -617,4 +635,153 @@ html[data-palette="classic"].dark {
 }
 @media (prefers-reduced-motion: reduce) {
   [data-slot="listWithChildren"] { animation: none; }
+}
+
+/* ───── Print, and "Save as PDF" ────────────────────────────────────
+   A note on paper is the note: no header, sidebar or buttons, every
+   folded section open, light colours whatever the theme on screen,
+   charts and diagrams kept, code wrapped rather than cut off at the
+   margin. The "Print / PDF" action (NoteExportMenu) is window.print();
+   lib/print.ts also takes the `dark` class off and opens a note's
+   <details> for as long as the browser prints, which CSS cannot. The
+   light theme is said again here for a print nothing announces (a
+   headless browser's PDF): Nuxt UI's tokens as its light theme sets
+   them, on white, and the app's own — under html[data-palette], so they
+   outrank each palette's own dark colours (lib/palette.ts). */
+@media print {
+  @page {
+    margin: 16mm 14mm;
+  }
+  html[data-palette].dark {
+    color-scheme: light;
+    --ui-primary: var(--ui-color-primary-500);
+    --ui-success: var(--ui-color-success-500);
+    --ui-info: var(--ui-color-info-500);
+    --ui-warning: var(--ui-color-warning-500);
+    --ui-error: var(--ui-color-error-500);
+    --ui-text-dimmed: var(--ui-color-neutral-400);
+    --ui-text-muted: var(--ui-color-neutral-500);
+    --ui-text-toned: var(--ui-color-neutral-600);
+    --ui-text: var(--ui-color-neutral-700);
+    --ui-text-highlighted: var(--ui-color-neutral-900);
+    --ui-text-inverted: #fff;
+    --ui-bg: #fff;
+    --ui-bg-muted: var(--ui-color-neutral-50);
+    --ui-bg-elevated: var(--ui-color-neutral-100);
+    --ui-bg-accented: var(--ui-color-neutral-200);
+    --ui-bg-inverted: var(--ui-color-neutral-900);
+    --ui-border: var(--ui-color-neutral-200);
+    --ui-border-muted: var(--ui-color-neutral-200);
+    --ui-border-accented: var(--ui-color-neutral-300);
+    --ui-border-inverted: var(--ui-color-neutral-900);
+    --kb-chart-2: var(--color-amber-500, oklch(76.9% 0.188 70.08));
+    --kb-chart-4: var(--color-lime-500, oklch(76.8% 0.233 130.85));
+  }
+  html[data-palette].dark .shiki span {
+    color: var(--shiki-light);
+    background: var(--shiki-light-bg);
+    font-style: var(--shiki-light-font-style);
+    font-weight: var(--shiki-light-font-weight);
+    text-decoration: var(--shiki-light-text-decoration);
+  }
+  .dark .prose-grid-table > tbody > tr:nth-child(even) > * {
+    background: color-mix(in oklab, var(--ui-text-muted) 6%, transparent);
+  }
+
+  /* The paper itself, not the wash or a card's tint; a note's colours and
+     fills — a chart's, a diagram's, a code block's — printed as drawn.
+     index.html writes the theme's color-scheme onto <html>, and Nuxt UI
+     its own onto <body>, hence the !important; Canvas is the light
+     scheme's own paper colour. */
+  html,
+  body {
+    color-scheme: light !important;
+  }
+  html,
+  body {
+    background: Canvas !important;
+  }
+  .surface {
+    background: transparent !important;
+  }
+  body::before {
+    display: none;
+  }
+  .prose {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Only the note: the app's header, the sidebar, the outline, every
+     button (the note's actions, its tags and versions, a code block's
+     copy), a chart's or a diagram's data toggle, the lists under the note
+     (backlinks, its graph, related notes), menus and toasts. A fold's
+     heading is a div, and stays. */
+  header.sticky,
+  aside,
+  button,
+  main > div > div:has(> nav),
+  main article > section,
+  .prose figure details,
+  [data-reka-popper-content-wrapper],
+  [data-slot="viewport"] {
+    display: none !important;
+  }
+  :has(> main),
+  main > div {
+    display: block !important;
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .surface {
+    box-shadow: none !important;
+    border-radius: 0;
+    padding-inline: 0 !important;
+  }
+
+  /* Every section open, its caret gone: a fold is for a screen. */
+  .prose .kb-fold-block.is-folded {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .prose .kb-heading :where(h1, h2, h3, h4, h5, h6)::before {
+    display: none;
+  }
+  .prose :where(h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+
+  /* Code wraps at the margin; a table and a chart show whole. */
+  .prose pre,
+  .prose pre code {
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere;
+    overflow: visible !important;
+  }
+  .prose pre,
+  .prose figure,
+  .prose img {
+    break-inside: avoid;
+  }
+  .prose-table-wrap {
+    overflow: visible;
+    max-height: none;
+  }
+  .prose-grid-table th {
+    position: static;
+  }
+  .prose-grid-table :where(th, td) {
+    white-space: normal !important;
+  }
+  .prose figure :where(div) {
+    overflow: visible !important;
+  }
+
+  /* A link's address, where paper cannot follow it. */
+  .prose a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.85em;
+    color: var(--ui-text-muted);
+    overflow-wrap: anywhere;
+  }
 }

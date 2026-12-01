@@ -163,6 +163,9 @@ styles, iframes and forms are removed.
   only) or `PUBLIC` (anyone with the link, and search engines).
 - `language`: the language the note is written in (`en`, `uk` or `cs`). A
   version in another language is set_translation's, not a new note.
+- A note tagged `template` is a template for new notes (list_notes with
+  `#template` lists them): the app fills in `{{date}}` and `{{title}}` and
+  carries its folder and tags over, without `template`.
 
 ## Finding notes
 list_notes' `query`: words in any order (a word also finds the words it
