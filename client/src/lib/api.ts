@@ -15,6 +15,7 @@ import type {
   TranslationInput,
   TreeNote,
   UpdateNoteInput,
+  UploadedFile,
 } from "./types";
 import { withBase } from "./base";
 import { apiFetch, apiResponse, JSON_HEADERS } from "./http";
@@ -98,6 +99,16 @@ export const api = {
   listTags: () => apiFetch<TagCount[]>("/api/tags"),
   /** Notes sharing a tag with this one, the most in common first. */
   getRelated: (key: string) => apiFetch<TreeNote[]>(`${notePath(key)}/related`),
+  /**
+   * An image for a note, as multipart `file`. The server reads what it is
+   * from its bytes: 415 `unsupported_image`, 413 `file_too_large`. The
+   * browser writes the multipart boundary, so no Content-Type is set here.
+   */
+  uploadFile: (file: File) => {
+    const body = new FormData();
+    body.append("file", file, file.name || "image");
+    return apiFetch<UploadedFile>("/api/files", { method: "POST", body });
+  },
 
   /**
    * GET /api/notes, read as the stream it is: `{meta}` first, then one

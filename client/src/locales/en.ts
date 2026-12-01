@@ -157,6 +157,7 @@ const en = {
       task: "Checklist",
       chart: "Chart",
       diagram: "Diagram",
+      image: "Image",
     },
     // What a formatting button types when nothing is selected.
     sample: {
@@ -169,6 +170,15 @@ const en = {
       // The statements of a new flowchart, under its "flowchart LR" line: the
       // node texts and link labels are words, the rest is Mermaid's syntax.
       diagram: "  A[Idea] --> B{Worth it?}\n  B -->|yes| C[Write it]\n  B -->|no| D[Let it go]",
+    },
+    // Images pasted, dropped or chosen with the Image button: uploaded, and
+    // shown in the text by a placeholder until they are.
+    image: {
+      uploading: "Uploading {name}…",
+      failed: "Couldn't upload {name}",
+      tooLarge: "An image can be at most 10 MB.",
+      unsupported: "Only PNG, JPEG, GIF, WebP and AVIF images can be added.",
+      drop: "Drop images here to add them",
     },
   },
   tokens: {

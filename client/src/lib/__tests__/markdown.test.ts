@@ -738,3 +738,29 @@ describe("mermaid blocks", () => {
     expect(edited[1]!.html).toContain(">went<");
   });
 });
+
+describe("an uploaded image", () => {
+  const url = "/api/files/0b7f6c1e-1d2a-4b9e-9a51-6c1e2f3a4b5c";
+
+  it("keeps its root-absolute address, written as Markdown or as HTML", () => {
+    // Nothing new is let through for it: a relative address always passed.
+    const host = dom(`![Shot](${url})\n\n<img src="${url}" alt="raw">`);
+    const images = Array.from(host.querySelectorAll("img"));
+    expect(images.map((i) => i.getAttribute("src"))).toEqual([url, url]);
+    expect(images[0]!.alt).toBe("Shot");
+    expect(images[0]!.className).toBe(PROSE.img);
+    const sanitized = sanitize(`<img src="${url}">`);
+    expect(sanitized.querySelector("img")!.getAttribute("src")).toBe(url);
+  });
+
+  it("while it uploads, shows its placeholder's words and fetches nothing", () => {
+    const img = dom("![Uploading shot.png…](uploading:k3x9q2-1)").querySelector("img")!;
+    expect(img.getAttribute("src")).toBeNull();
+    expect(img.alt).toBe("Uploading shot.png…");
+  });
+
+  it("still takes no script for an address", () => {
+    const host = dom('<img src="javascript:alert(1)" alt="a"><img src="data:text/html,x" alt="b">');
+    expect(Array.from(host.querySelectorAll("img")).map((i) => i.getAttribute("src"))).toEqual([null, null]);
+  });
+});

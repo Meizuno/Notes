@@ -3,6 +3,7 @@ import { useToast } from "@nuxt/ui/composables";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 
 import { useImagePaste, type TextareaHost } from "../composables/useImagePaste";
+import { UPLOAD_TYPES } from "../composables/useImageUpload";
 import { useMarkdownFormatter } from "../composables/useMarkdownFormatter";
 import { useScrollSync } from "../composables/useScrollSync";
 import { useStickyTables } from "../composables/useStickyTables";
@@ -113,7 +114,20 @@ const visibilityMenu = computed(() =>
 // this picks which of the two shows.
 const mode = ref<"edit" | "preview">("edit");
 const editorRef = useTemplateRef<TextareaHost>("editor");
-const { displayContent } = useImagePaste(content, editorRef);
+// Pasted, dropped or chosen images are uploaded; the note shows each by its
+// /api/files/ path. One that cannot be is said so, and its placeholder goes.
+const { displayContent, dragging, uploading, addImages } = useImagePaste(content, editorRef, {
+  onError: (file, reason) =>
+    toast.add({ title: t("editor.image.failed", { name: file.name || "image" }), description: reason, color: "error" }),
+});
+const imagePicker = useTemplateRef<HTMLInputElement>("imagePicker");
+function onImagesPicked() {
+  const input = imagePicker.value;
+  const files = Array.from(input?.files ?? []);
+  // Emptied, so choosing the same file again is a change too.
+  if (input) input.value = "";
+  if (files.length) void addImages(files);
+}
 
 // The preview follows the text a beat behind, so typing never waits on a
 // re-render (and on Shiki re-highlighting a code block).
@@ -269,7 +283,8 @@ async function onFormat() {
 }
 
 function onSubmit() {
-  if (!title.value.trim() || props.saving) return;
+  // Not while an image is still on its way: its placeholder would be saved.
+  if (!title.value.trim() || props.saving || uploading.value) return;
   emit("submit");
 }
 </script>
@@ -302,7 +317,7 @@ function onSubmit() {
             icon="i-lucide-check"
             :label="submitLabel ?? t('editor.save')"
             :loading="saving"
-            :disabled="!title.trim()"
+            :disabled="!title.trim() || uploading > 0"
           />
         </div>
       </div>
@@ -378,6 +393,28 @@ function onSubmit() {
               />
             </UTooltip>
           </template>
+          <span class="mx-1 h-5 w-px shrink-0 bg-(--ui-border)" aria-hidden="true" />
+          <UTooltip :text="t('editor.tools.image')">
+            <UButton
+              icon="i-lucide-image"
+              :aria-label="t('editor.tools.image')"
+              variant="ghost"
+              color="neutral"
+              size="sm"
+              class="shrink-0"
+              :disabled="mode === 'preview'"
+              @click="imagePicker?.click()"
+            />
+          </UTooltip>
+          <input
+            ref="imagePicker"
+            type="file"
+            :accept="UPLOAD_TYPES.join(',')"
+            multiple
+            hidden
+            data-image-picker
+            @change="onImagesPicked"
+          />
         </div>
         <UTooltip :text="t('editor.tidy')">
           <UButton
@@ -410,7 +447,17 @@ function onSubmit() {
       </div>
 
       <div class="grid min-h-0 flex-1 lg:grid-cols-2 lg:divide-x lg:divide-default/60">
-        <div class="min-h-0" :class="mode === 'preview' ? 'hidden lg:block' : ''">
+        <!-- A dragged file shows where it will go. -->
+        <div
+          class="relative min-h-0 transition-colors"
+          :class="[mode === 'preview' ? 'hidden lg:block' : '', dragging ? 'bg-primary/5 ring-2 ring-inset ring-primary/40' : '']"
+        >
+          <p
+            v-if="dragging"
+            class="pointer-events-none absolute inset-x-0 bottom-3 z-10 text-center text-xs font-bold text-primary"
+          >
+            {{ t("editor.image.drop") }}
+          </p>
           <UTextarea
             ref="editor"
             v-model="displayContent"
