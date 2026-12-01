@@ -13,6 +13,7 @@ from notes.vault.models import (
     REVISIONS_KEPT,
     Backlink,
     Criteria,
+    FileReach,
     Note,
     NoteChanges,
     NoteDraft,
@@ -234,6 +235,13 @@ def links_to(slug: str, note_id: str, params: Params) -> str:
     """
     keys = params.add([slug.lower(), note_id.lower()])
     return f"note_link_keys(content) && {keys}::text[]"
+
+
+def uses_file(file_id: str, params: Params) -> str:
+    """Text that names the uploaded file at `/api/files/<file_id>`, for a
+    statement over `notes` or `note_translations` — answered by migration
+    000008's GIN index on `note_file_ids(content)`, never by reading text."""
+    return f"note_file_ids(content) @> ARRAY[{params.add(file_id)}::uuid]"
 
 
 def criteria_match(
@@ -867,3 +875,21 @@ class SqlNoteRepository:
             *params.values,
         )
         return deleted is not None
+
+    async def file_reach(self, viewer: str | None, file_id: str) -> FileReach:
+        # The notes whose text or a version of it names the file, each side
+        # through its own index; then the scope a note's page is read in for
+        # this viewer, and the anonymous one for anybody.
+        params = Params()
+        using = uses_file(file_id, params)
+        row = await self._connection.fetchrow(
+            f"WITH using_file AS (SELECT id FROM notes WHERE {using}"
+            f" UNION SELECT note_id FROM note_translations WHERE {using})"
+            " SELECT EXISTS (SELECT 1 FROM notes JOIN using_file USING (id)"
+            f" WHERE {visible_to(viewer, params, by_link=True)}) AS viewer,"
+            " EXISTS (SELECT 1 FROM notes JOIN using_file USING (id)"
+            f" WHERE {visible_to(None, params)}) AS anyone",
+            *params.values,
+        )
+        assert row is not None  # noqa: S101 - a SELECT of two EXISTS is one row
+        return FileReach(viewer=row["viewer"], anyone=row["anyone"])

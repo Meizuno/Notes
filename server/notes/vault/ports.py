@@ -3,6 +3,7 @@ from typing import Protocol
 from notes.vault.models import (
     Backlink,
     Criteria,
+    FileReach,
     Note,
     NoteChanges,
     NoteDraft,
@@ -142,3 +143,10 @@ class NoteRepository(Protocol):
         """One kept state of the note, in full, in the same scope as
         `revisions`; None when the note is out of reach or the revision is
         not one of its."""
+
+    async def file_reach(self, viewer: str | None, file_id: str) -> FileReach:
+        """Whether a note using the uploaded file `file_id` — its text or any
+        of its versions' naming `/api/files/<file_id>` — is one the viewer may
+        read, in the scope `find(..., by_link=True)` reads in; and whether a
+        PUBLIC one is. Who may read a file is decided here, by the notes,
+        never by a rule of the file's own."""

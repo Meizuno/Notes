@@ -148,6 +148,7 @@ const cs: Messages = {
       task: "Seznam úkolů",
       chart: "Graf",
       diagram: "Diagram",
+      image: "Obrázek",
     },
     sample: {
       bold: "tučný text",
@@ -157,6 +158,13 @@ const cs: Messages = {
       chartTitle: "Název grafu",
       chartData: "Měsíc, Řada A, Řada B\nLed, 3, 5\nÚno, 4, 2\nBře, 6, 4",
       diagram: "  A[Nápad] --> B{Stojí to za to?}\n  B -->|ano| C[Napsat]\n  B -->|ne| D[Odložit]",
+    },
+    image: {
+      uploading: "Nahrávání {name}…",
+      failed: "{name} se nepodařilo nahrát",
+      tooLarge: "Obrázek může mít nejvýše 10 MB.",
+      unsupported: "Přidat lze jen obrázky PNG, JPEG, GIF, WebP nebo AVIF.",
+      drop: "Pusťte obrázky sem a přidají se",
     },
   },
   tokens: {

@@ -247,3 +247,20 @@ export interface Revision extends RevisionSummary {
   visibility: Visibility | null;
   is_shared: boolean | null;
 }
+
+/**
+ * POST /api/files: an image uploaded into a note. `url` and `markdown` are
+ * root-absolute (`/api/files/<id>`), the same wherever the app is served;
+ * the renderer puts the app's base in front (lib/prose.ts).
+ */
+export interface UploadedFile {
+  id: string;
+  url: string;
+  /** `![alt](/api/files/<id>)`, the alt text from the file's name. */
+  markdown: string;
+  /** What the file's bytes say it is, never what the browser declared. */
+  mime: string;
+  size: number;
+  width: number | null;
+  height: number | null;
+}

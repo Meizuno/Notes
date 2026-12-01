@@ -148,6 +148,7 @@ const uk: Messages = {
       task: "Список завдань",
       chart: "Графік",
       diagram: "Діаграма",
+      image: "Зображення",
     },
     sample: {
       bold: "жирний текст",
@@ -157,6 +158,13 @@ const uk: Messages = {
       chartTitle: "Назва графіка",
       chartData: "Місяць, Ряд A, Ряд B\nСіч, 3, 5\nЛют, 4, 2\nБер, 6, 4",
       diagram: "  A[Ідея] --> B{Чи варто?}\n  B -->|так| C[Написати]\n  B -->|ні| D[Відкласти]",
+    },
+    image: {
+      uploading: "Завантаження {name}…",
+      failed: "Не вдалося завантажити {name}",
+      tooLarge: "Зображення може важити щонайбільше 10 МБ.",
+      unsupported: "Додати можна лише зображення PNG, JPEG, GIF, WebP чи AVIF.",
+      drop: "Відпустіть зображення тут, щоб додати їх",
     },
   },
   tokens: {

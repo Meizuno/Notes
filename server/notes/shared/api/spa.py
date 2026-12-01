@@ -249,7 +249,7 @@ def mount_spa(app: FastAPI, client_dir: Path) -> None:
         return HTMLResponse(
             page.render(
                 head=note_head(note, settings.origin),
-                app=prerender(note),
+                app=prerender(note, settings.origin),
                 lang=note.language,
             )
         )

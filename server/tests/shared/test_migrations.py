@@ -13,13 +13,13 @@ from pathlib import Path
 import asyncpg
 import pytest
 
-from notes.shared.migrations import MIGRATIONS_DIR, migrate
+from notes.shared.migrations import MIGRATIONS_DIR, migrate, pending
 
 pytestmark = pytest.mark.usefixtures("pool")
 
 PRISMA = Path(__file__).resolve().parents[1] / "fixtures" / "prisma"
 
-LATEST = 7
+LATEST = 9
 
 # `\d+ notes` of the production copy, as information_schema reads it.
 EXPECTED_COLUMNS = [
@@ -54,13 +54,16 @@ ADDED_COLUMNS = [SEARCH_COLUMN, LANGUAGE_COLUMN, TAGS_COLUMN, STATUS_COLUMN]
 
 def _with_search(indexes: dict[str, str]) -> dict[str, str]:
     """The indexes later migrations add: 000003 the search vector's, 000005
-    the tags', 000006 the keys a note's links point at."""
+    the tags', 000006 the keys a note's links point at, 000008 the files a
+    note's text uses."""
     search, tags = "notes_search_vector_idx", "notes_tags_idx"
     links = "notes_link_keys_idx"
+    files = "notes_file_ids_idx"
     return indexes | {
         search: _index(search, "gin", "search_vector"),
         tags: _index(tags, "gin", "tags"),
         links: _index(links, "gin", "note_link_keys(content)"),
+        files: _index(files, "gin", "note_file_ids(content)"),
     }
 
 
@@ -237,3 +240,55 @@ class TestTheRunner:
         with pytest.raises(asyncpg.RaiseError, match="refusing to drop"):
             await pool.execute(sql)
         assert await pool.fetchval("SELECT to_regclass('notes') IS NOT NULL")
+
+    def test_a_number_nobody_used_is_stepped_over(self, tmp_path):
+        # Branches take their numbers before they meet: one may arrive with a
+        # gap below it, and the runner applies what is there, in order.
+        for name in ("000006_a", "000008_c", "000009_d"):
+            (tmp_path / f"{name}.up.sql").write_text("SELECT 1", encoding="utf-8")
+            (tmp_path / f"{name}.down.sql").write_text("SELECT 1", encoding="utf-8")
+        assert [version for version, _ in pending(tmp_path, 6)] == [8, 9]
+
+
+class TestTheAttachments:
+    async def test_down_takes_the_files_and_their_index_and_up_brings_them_back(
+        self, pool
+    ):
+        # Down as the runner would go: 000009, which indexes the history by
+        # 000008's function, first.
+        layers = ("000009_revision_files", "000008_attachments")
+        for name in layers:
+            down = MIGRATIONS_DIR / f"{name}.down.sql"
+            await pool.execute(down.read_text(encoding="utf-8"))
+        try:
+            assert not await pool.fetchval("SELECT to_regclass('files') IS NOT NULL")
+            assert "notes_file_ids_idx" not in await _indexes(pool)
+        finally:
+            for name in reversed(layers):
+                up = MIGRATIONS_DIR / f"{name}.up.sql"
+                await pool.execute(up.read_text(encoding="utf-8"))
+            await pool.expire_connections()
+        assert await pool.fetchval("SELECT to_regclass('files') IS NOT NULL")
+
+    async def test_a_notes_history_is_indexed_by_the_files_it_names(self, pool):
+        # The sweep keeps what a restore could bring back (000009).
+        definition = await pool.fetchval(
+            "SELECT indexdef FROM pg_indexes"
+            " WHERE indexname = 'note_revisions_file_ids_idx'"
+        )
+        assert definition is not None
+        assert "gin (note_file_ids(content))" in definition
+
+    async def test_the_index_reads_every_file_a_text_names(self, pool):
+        one, other = (
+            "0b7f6c1e-1d2a-4b9e-9a51-6c1e2f3a4b5c",
+            "11111111-2222-3333-4444-555555555555",
+        )
+        content = (
+            f"![a](/api/files/{one.upper()}) and"
+            f' <img src="https://x.example/api/files/{one}">'
+            f" and /api/files/{other} but /api/files/nope"
+        )
+        found = await pool.fetchval("SELECT note_file_ids($1)::text[]", content)
+        assert sorted(found) == [one, other]
+        assert await pool.fetchval("SELECT note_file_ids('')") == []

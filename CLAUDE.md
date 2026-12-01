@@ -35,7 +35,8 @@ compose.dev.yaml  Postgres + server (--reload) + Vite, for development
 
 In short:
 
-- Modules are `shared`, `auth`, `token`, `vault` (notes), `mcp` and `prompts`.
+- Modules are `shared`, `auth`, `token`, `vault` (notes), `files` (images
+  uploaded into notes), `mcp` and `prompts`.
   Each has models, ports, repositories, use_cases and `api/`, as in Forma.
 - **Who may read what is decided once,** in `vault/repositories.py`
   (`visible_to`). HTTP, MCP and the prompt endpoint all go through it. Never
@@ -47,6 +48,10 @@ In short:
   (`note_translations`). Which version a reader gets is the repository's
   decision, from `?lang=` or the `locale` cookie; see server/AGENTS.md,
   "Languages".
+- **An image is a file of its own** (`files/`, migration 000008), at
+  `/api/files/<id>`. Whoever may read a note naming it may read it — asked of
+  the vault (`NoteRepository.file_reach`, through `visible_to`), never decided
+  by the file. A note's text keeps the path base-free.
 - Sign-in is the app's own: Google only, limited to `NOTES_ALLOWED_EMAILS`.
   ai-chat uses personal API tokens (`notes_pat_…`) as `Authorization: Bearer`.
 - **Every write to a note keeps the state it replaced** (`note_revisions`,
@@ -74,6 +79,10 @@ In short:
   variables, and loads only for a note that has one (`useChart`,
   `useMermaid`). The server reads the same blocks for crawlers
   (`shared/charts.py`, `shared/diagrams.py`): change both sides together.
+- **Images are uploaded, never inlined:** paste, drop and the Image button go
+  through `useImageUpload` (a placeholder in the text until the server
+  answers). `useImagePaste` still folds an old note's `data:` images into
+  short placeholders while it is edited.
 - **Every word of the interface goes through `lib/i18n.ts`:** `t("key")`,
   `plural("key", n)` for a counted noun, `formatInstant` for a date. The
   catalogues are `locales/en.ts` (the shape), `uk.ts` and `cs.ts` (typed

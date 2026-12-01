@@ -13,7 +13,7 @@ head, [id].vue's note head. index.html marks the replaceable parts:
     <div id="app"><!--notes:app--></div>     the mount point
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from html import escape
 from typing import Final
 
@@ -24,6 +24,7 @@ from markdown_it.token import Token
 from markdown_it.utils import EnvType, OptionsDict
 from starlette.requests import Request
 
+from notes.files.models import FILES_PATH
 from notes.shared.charts import Chart, is_chart_info, parse_chart
 from notes.shared.diagrams import Diagram, is_mermaid_info, read_diagram
 from notes.shared.text import iso
@@ -138,7 +139,9 @@ def note_head(note: Note, origin: str) -> str:
                 '<link rel="alternate" hreflang="x-default"'
                 f' href="{_attr(canonical)}">'
             )
-    return "\n    ".join(tags + _site_wide(origin))
+    # The note's own picture when it has one, else the site's.
+    picture = _note_picture(note.content, origin)
+    return "\n    ".join(tags + (picture or _site_wide(origin)))
 
 
 def version_url(note: Note, canonical: str, language: str) -> str:
@@ -217,7 +220,8 @@ _MARKDOWN: Final = _markdown()
 # applies: no script, style, iframe, object, embed, form or inputs, base,
 # meta or link; no on* attributes (none are allowed at all); only http(s),
 # mailto and relative URLs. A pasted image is a data: URL and so is dropped
-# here — this copy is for crawlers, which do not need it. A table may have a
+# here — this copy is for crawlers, which do not need it; an uploaded one
+# (/api/files/<id>) is kept, at the site's address. A table may have a
 # caption: a chart's title is one.
 _TAGS: Final = frozenset(
     {
@@ -239,7 +243,7 @@ _ATTRIBUTES: Final = {
 _URL_SCHEMES: Final = frozenset({"http", "https", "mailto"})
 
 
-def sanitize(html: str) -> str:
+def sanitize(html: str, origin: str = "") -> str:
     return nh3.clean(
         html,
         tags=set(_TAGS),
@@ -247,18 +251,66 @@ def sanitize(html: str) -> str:
         url_schemes=set(_URL_SCHEMES),
         link_rel="noopener noreferrer",
         strip_comments=True,
+        attribute_filter=_absolute_files(origin),
     )
 
 
-def render_markdown(content: str) -> str:
-    """A note's markdown as HTML that is safe to put in the page."""
-    return sanitize(_MARKDOWN.render(content))
+def _absolute_files(origin: str) -> Callable[[str, str, str], str | None]:
+    """An uploaded image, `/api/files/<id>` in the note, at the site's
+    origin in the page — a Markdown image and an <img> alike. The note keeps
+    the path alone, so its text is the same wherever the app is served."""
+
+    def absolute(element: str, attribute: str, value: str) -> str | None:
+        uploaded = element == "img" and attribute == "src"
+        if origin and uploaded and value.startswith(FILES_PATH):
+            return f"{origin}{value}"
+        return value
+
+    return absolute
 
 
-def prerender(note: Note) -> str:
+def first_image(content: str) -> tuple[str, str] | None:
+    """The first picture a note shows that a link preview could fetch — an
+    uploaded one, or one at an http(s) address; never a data: URI — as its
+    address and alt text. Read as Markdown, so code is not a picture."""
+    for block in _MARKDOWN.parse(content):
+        for token in block.children or ():
+            if token.type != "image":
+                continue
+            src = str(token.attrGet("src") or "")
+            if src.startswith((FILES_PATH, "https://", "http://")):
+                return src, token.content
+    return None
+
+
+def _note_picture(content: str, origin: str) -> list[str]:
+    """og:image for a note that shows a picture, in place of the site's own
+    — absolute, as an og:image must be, so an uploaded one needs the origin."""
+    found = first_image(content)
+    if found is None:
+        return []
+    src, alt = found
+    if src.startswith(FILES_PATH):
+        if not origin:
+            return []
+        src = f"{origin}{src}"
+    tags = [f'<meta property="og:image" content="{_attr(src)}">']
+    if alt.strip():
+        tags.append(f'<meta property="og:image:alt" content="{_attr(alt.strip())}">')
+    tags.append('<meta name="twitter:card" content="summary_large_image">')
+    return tags
+
+
+def render_markdown(content: str, origin: str = "") -> str:
+    """A note's markdown as HTML that is safe to put in the page. With the
+    site's origin, an uploaded image's root-absolute path is made absolute."""
+    return sanitize(_MARKDOWN.render(content), origin)
+
+
+def prerender(note: Note, origin: str = "") -> str:
     """What goes inside the mount point for a crawler: the title and the
     note, sanitized. The client replaces it when it mounts."""
-    body = render_markdown(note.content)
+    body = render_markdown(note.content, origin)
     title = escape(note.title)
     return f'<article lang="{note.language}"><h1>{title}</h1>{body}</article>'
 

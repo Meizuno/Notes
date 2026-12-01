@@ -18,6 +18,10 @@ read, create, edit and delete notes.
   across titles and text from the sidebar (`/`).
 - **Writing** is Markdown, with a formatting toolbar and a live preview beside
   it that scrolls with the text.
+- **Images** pasted, dropped or chosen with the toolbar's **Image** button are
+  uploaded and stored on their own: PNG, JPEG, GIF, WebP or AVIF, up to 10 MB.
+  The note says `![alt](/api/files/<id>)`, and whoever may read a note that
+  shows an image may open it ([below](#images)).
 - **Charts** are drawn from a fenced `chart` block of CSV: line, bar, area,
   pie and scatter ([below](#charts)).
 - **Diagrams** are drawn from a fenced `mermaid` block: flowcharts and
@@ -121,6 +125,27 @@ flowchart LR
 - **Every diagram** has a "Text version" toggle: its links or its messages
   as a list. Search engines get that list in a public note's pre-render.
 
+## Images
+
+An image put into the editor is uploaded (`POST /api/files`, multipart
+`file`, a session or a personal API token) and the note shows it by its path,
+`![alt](/api/files/<id>)`.
+
+- **What is taken** is decided by the file's bytes, never its name or
+  declared type: PNG, JPEG, GIF, WebP or AVIF, at most 10 MB. SVG is refused —
+  it can carry script.
+- **The same picture** uploaded again by the same person is the same file.
+- **Who may open one** is whoever may read a note (or a version of one) that
+  shows it — a public note's images are public, a private note's are its
+  owner's — and the uploader, before any note uses it. Anybody else gets 404.
+- **An upload no note uses** is removed a week after it was uploaded: when the
+  server starts, and when its uploader uploads again.
+- **Where they live:** in Postgres (`files`, `bytea`), so the database backup
+  holds them; there is no volume.
+- Notes written before uploads keep their pasted `data:` images, and they
+  still show. [Moving them out](#moving-pasted-images-out-of-notes) is a
+  script.
+
 ## Stack
 
 - **Server:** Python 3.12, FastAPI, asyncpg (raw SQL), pydantic, structlog.
@@ -203,3 +228,28 @@ docker compose exec notes python scripts/import_sso_users.py \
 ```
 
 It lists any conflicts, and any `PRIVATE`-note owner still without an account.
+
+### Moving pasted images out of notes
+
+Before uploads, a picture pasted into the editor stayed in the note's text as
+a `data:` URI. `scripts/extract_images.py` stores each one as a file of the
+note's owner and puts its `/api/files/<id>` path where the URI was — in notes
+and in their versions in other languages. It is a dry run unless given
+`--apply`, and safe to run again:
+
+```sh
+docker compose exec notes python scripts/extract_images.py           # report only
+docker compose exec notes python scripts/extract_images.py --apply   # move them
+```
+
+It prints each note it would change, with how many images and how many bytes
+its text loses, then the totals. It leaves alone what an upload would refuse
+(an SVG, a broken URI), a `data:` URI inside code, deleted notes, and every
+note's `updated_at`; a note edited while it runs is reported and left for the
+next run.
+
+The images move from the notes' text, where they were base64 (a third larger
+than the picture) and indexed for search by their characters, into `files` at
+their own size: the database ends up smaller. The infrastructure's `pg_dumpall | gzip`
+backup stays about the size it was, since base64 and the dump's hex both
+compress back to roughly the pictures' bytes.

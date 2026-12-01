@@ -162,6 +162,14 @@ def _without_code(text: str) -> str:
     return _blank(text, [(c.start(), c.end()) for c in _COMMENT.finditer(text)])
 
 
+def without_code(text: str) -> str:
+    """The text with what renders as code blanked, every offset kept — for a
+    reader outside this module that must leave code alone: the image
+    extraction (scripts/extract_images.py) rewrites pictures, never an
+    example of a data: URI in a code block."""
+    return _without_code(text)
+
+
 def _label_pattern(label: str) -> str:
     # Reference labels match case-insensitively, any run of white space as one.
     return r"(?i:\s*" + r"\s+".join(re.escape(word) for word in label.split()) + r"\s*)"
