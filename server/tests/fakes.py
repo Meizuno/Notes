@@ -14,12 +14,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from notes.auth.models import Account, RefreshToken, TokenPair
+from notes.files.models import Image, StoredFile, referenced_files
 from notes.token.models import ApiToken, TokenOwner
 from notes.vault.exceptions import LanguageTaken, SlugTaken
 from notes.vault.links import first_context, in_title_order
 from notes.vault.models import (
     Backlink,
     Criteria,
+    FileReach,
     Note,
     NoteChanges,
     NoteDraft,
@@ -442,6 +444,95 @@ class FakeNoteRepository:
                 row.deleted = True
                 return True
         return False
+
+    async def file_reach(self, viewer: str | None, file_id: str) -> FileReach:
+        using = [
+            row
+            for row in self.rows
+            if any(
+                file_id.lower() in referenced_files(version.content)
+                for version in row.versions()
+            )
+        ]
+        return FileReach(
+            viewer=any(self._visible(row, viewer, by_link=True) for row in using),
+            anyone=any(self._visible(row, None) for row in using),
+        )
+
+
+# ── files ────────────────────────────────────────────────────────────────────
+
+
+class StoredUpload:
+    """A row of `files`: what is known, the bytes, and the upload time the
+    sweep's grace counts from."""
+
+    def __init__(self, file: StoredFile, data: bytes, uploaded_at: datetime) -> None:
+        self.file = file
+        self.data = data
+        self.uploaded_at = uploaded_at
+
+
+class FakeFileRepository:
+    """The files, and the sweep's rule: an upload older than its grace that
+    no live note or version of one uses goes — read from the notes fake, as
+    the SQL reads it from the notes table."""
+
+    def __init__(
+        self, notes: FakeNoteRepository | None = None, clock: FakeClock | None = None
+    ) -> None:
+        self.notes = notes or FakeNoteRepository()
+        self._clock = clock or FakeClock()
+        self.rows: dict[str, StoredUpload] = {}
+        # What each sweep was asked, in order, beside the saves.
+        self.calls: list[str] = []
+
+    async def save(self, owner: str, image: Image) -> StoredFile:
+        self.calls.append("save")
+        now = self._clock.now()
+        for row in self.rows.values():
+            if row.file.user_id == owner and row.file.sha256 == image.sha256:
+                row.uploaded_at = now
+                return row.file
+        file = StoredFile(
+            id=str(uuid.uuid4()),
+            user_id=owner,
+            mime=image.mime,
+            size=image.size,
+            width=image.width,
+            height=image.height,
+            sha256=image.sha256,
+            created_at=now,
+        )
+        self.rows[file.id] = StoredUpload(file, image.data, now)
+        return file
+
+    async def find(self, file_id: str) -> StoredFile | None:
+        row = self.rows.get(file_id.lower())
+        return row.file if row else None
+
+    async def data(self, file_id: str) -> bytes | None:
+        row = self.rows.get(file_id.lower())
+        return row.data if row else None
+
+    async def sweep(self, grace: timedelta, owner: str | None = None) -> int:
+        self.calls.append(f"sweep:{owner}")
+        used: set[str] = set()
+        for stored in self.notes.rows:
+            if not stored.deleted:
+                for version in stored.versions():
+                    used |= referenced_files(version.content)
+        cutoff = self._clock.now() - grace
+        gone = [
+            file_id
+            for file_id, row in self.rows.items()
+            if row.uploaded_at < cutoff
+            and (owner is None or row.file.user_id == owner)
+            and file_id not in used
+        ]
+        for file_id in gone:
+            del self.rows[file_id]
+        return len(gone)
 
 
 # ── auth ─────────────────────────────────────────────────────────────────────

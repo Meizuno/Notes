@@ -126,6 +126,18 @@ class Backlink:
 
 
 @dataclass(frozen=True)
+class FileReach:
+    """Who may read an uploaded image, by the notes that use it (files/,
+    migration 000008). `viewer`: a note this viewer may read uses it — read
+    as a note's page is, by its URL too, so whoever is shown a note shared by
+    link is shown its pictures. `anyone`: a PUBLIC note uses it, so it is
+    anybody's, a crawler's and a shared cache's."""
+
+    viewer: bool
+    anyone: bool
+
+
+@dataclass(frozen=True)
 class Criteria:
     """A list or search. `folder` takes the folder and everything under it;
     `limit` None means all of them (the prompts' folders view)."""
