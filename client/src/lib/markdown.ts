@@ -2,7 +2,7 @@ import { Lexer, Parser, Renderer, walkTokens, type MarkedOptions, type Token, ty
 
 import type { Highlight } from "./highlight";
 import { COLLAPSED_RE } from "./markdown-source";
-import { decorate } from "./prose";
+import { decorate, UPLOADING, UPLOADING_CLASS } from "./prose";
 import { sanitize, TASK_ATTR } from "./sanitize";
 
 // Markdown → safe HTML, in the Nuxt app's look.
@@ -252,6 +252,13 @@ class NotesRenderer extends Renderer {
   override listitem(item: Tokens.ListItem): string {
     const cls = item.task ? ' class="task-list-item"' : "";
     return `<li${cls}>${this.parser.parse(item.tokens)}</li>\n`;
+  }
+
+  // An image on its way up is its words in a quiet box, not a broken picture.
+  // A class is all it carries: a note's own HTML could only borrow the look.
+  override image(token: Tokens.Image): string {
+    if (!token.href.startsWith(UPLOADING)) return super.image(token);
+    return `<span class="${UPLOADING_CLASS}">${escapeHtml(token.text)}</span>`;
   }
 
   // A placeholder only this render's sanitize keeps; decorate() turns it into

@@ -754,9 +754,12 @@ describe("an uploaded image", () => {
   });
 
   it("while it uploads, shows its placeholder's words and fetches nothing", () => {
-    const img = dom("![Uploading shot.png…](uploading:k3x9q2-1)").querySelector("img")!;
-    expect(img.getAttribute("src")).toBeNull();
-    expect(img.alt).toBe("Uploading shot.png…");
+    const host = dom("![Uploading <b>shot</b>.png…](uploading:k3x9q2-1)");
+    expect(host.querySelector("img")).toBeNull();
+    const box = host.querySelector("span.kb-uploading")!;
+    expect(box.textContent).toBe("Uploading <b>shot</b>.png…");
+    expect(box.querySelector("b")).toBeNull();
+    expect(box.className).toBe(`kb-uploading ${PROSE.uploading}`);
   });
 
   it("still takes no script for an address", () => {

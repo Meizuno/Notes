@@ -3,6 +3,7 @@ import { nextTick, ref, type Ref } from "vue";
 import { api } from "../lib/api";
 import { ApiError } from "../lib/http";
 import { t } from "../lib/i18n";
+import { UPLOADING } from "../lib/prose";
 import type { UploadedFile } from "../lib/types";
 
 // Images put into a note — pasted, dropped or chosen — are uploaded and the
@@ -11,8 +12,8 @@ import type { UploadedFile } from "../lib/types";
 // useImagePaste).
 //
 // While a file uploads, a placeholder stands where it will go, as Markdown
-// the preview shows as its words: `![Uploading shot.png…](uploading:…)`. The
-// sanitizer drops the `uploading:` address, so it is never fetched. When the
+// the preview shows as its words in a quiet box: `![Uploading shot.png…](
+// uploading:…)` (lib/prose.ts, UPLOADING) — never fetched. When the
 // upload answers, the placeholder becomes the server's Markdown wherever it
 // has moved to as the writer went on typing; when it fails, the placeholder
 // goes and the writer is told why. A placeholder the writer deleted is left
@@ -143,7 +144,7 @@ export function useImageUpload(opts: ImageUploadOptions) {
       accepted.map((file) => {
         count += 1;
         const words = t("editor.image.uploading", { name: altText(file.name || "image") });
-        return `![${words}](uploading:${stamp}-${count})`;
+        return `![${words}](${UPLOADING}${stamp}-${count})`;
       }),
     );
     uploading.value += accepted.length;

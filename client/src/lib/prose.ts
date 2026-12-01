@@ -29,6 +29,10 @@ export const PROSE = {
   h4: "text-base font-bold mt-4 mb-1 text-highlighted",
   hr: "my-8 border-t border-default",
   img: "my-4 rounded-(--radius-box) max-w-full",
+  // An image still uploading in the editor (useImageUpload): its words in a
+  // dashed box where the picture will be.
+  uploading:
+    "my-1 inline-flex items-center rounded-(--radius-box) border border-dashed border-accented bg-elevated/50 px-3 py-2 text-sm text-muted not-italic animate-pulse",
   li: "my-1 ps-1 leading-relaxed",
   ol: "my-3 ps-5 list-decimal marker:text-primary marker:font-bold",
   p: "my-3 leading-relaxed",
@@ -140,6 +144,14 @@ const BY_TAG: Record<string, string> = {
   TH: PROSE.th,
   TD: PROSE.td,
 };
+
+/**
+ * The address of an image still uploading (useImageUpload): its placeholder
+ * in the text until the server answers. The renderer draws it as its words
+ * in a span of this class, never as an <img>, so it is never fetched.
+ */
+export const UPLOADING = "uploading:";
+export const UPLOADING_CLASS = "kb-uploading";
 
 /** The route an internal link navigates to — set on the <a> by `decorate`. */
 export const ROUTE_ATTR = "data-kb-route";
@@ -270,6 +282,8 @@ export function decorate(root: DocumentFragment, opts: DecorateOptions): void {
       if (!el.closest("pre")) addClass(el, PROSE.code);
     } else if (tag === "SPAN" && el.hasAttribute(TASK_ATTR)) {
       taskBox(el, opts.nonce, opts.interactiveTasks, doc);
+    } else if (tag === "SPAN" && el.classList.contains(UPLOADING_CLASS)) {
+      addClass(el, PROSE.uploading);
     } else {
       const classes = BY_TAG[tag];
       if (classes) addClass(el, classes);
