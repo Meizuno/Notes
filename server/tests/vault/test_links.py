@@ -114,6 +114,19 @@ class TestWhatCountsAsALink:
     def test_an_info_string_with_a_backtick_is_no_fence(self):
         assert _marked("```a`b```\n[x](/ddd)") == "a`b «x»"
 
+    def test_a_link_in_a_footnote_counts_and_reads_as_the_footnote(self):
+        content = "A claim.[^1]\n\n[^1]: See [the book](/ddd) for more."
+        assert _marked(content) == "See «the book» for more."
+        # On a line its definition carries on, and after another definition.
+        content = "x[^1][^2]\n\n[^1]: Other.\n[^2]: First line,\n    then [it](/ddd)."
+        assert _marked(content) == "First line, then «it»."
+
+    def test_a_link_in_a_callout_reads_without_its_marker(self):
+        assert _marked("> [!TIP] Read [DDD](/ddd) first\n> Body.") == (
+            "Read «DDD» first"
+        )
+        assert _marked("> [!note]-\n> See [DDD](/ddd).") == "See «DDD»."
+
     def test_the_first_link_is_shown(self):
         assert _marked("[one](/ddd) and [two](/ddd)") == "«one» and two"
         assert _marked('<a href="/ddd">one</a> [two](/ddd)') == "«one» two"

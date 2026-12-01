@@ -63,6 +63,25 @@ const ANCHOR = /^[\p{L}\p{N}\p{M}_-]+$/u;
  */
 export const TASK_ATTR = "data-kb-task";
 
+/**
+ * The attribute the renderer marks its footnote references, back-links and
+ * list items with, `<nonce>:<id>` — the id the element is given once it is
+ * sanitized (prose.ts decorate). Kept, like a task's, only with the current
+ * render's nonce.
+ */
+export const FOOTNOTE_ATTR = "data-kb-fn";
+
+/**
+ * The shape of a footnote's id (lib/footnotes.ts): `fn-<scope>-<n>` for an
+ * entry of the list, `fnref-<scope>-<n>[-<k>]` for a reference. Only the
+ * renderer gives one; raw HTML in a note cannot, so a note can neither
+ * repeat one nor take a footnote's link for its own element.
+ */
+export const FOOTNOTE_ID = /^fn(?:ref)?-[a-z0-9]+-\d+(?:-\d+)?$/;
+
+// The attributes only this render's nonce lets through.
+const NONCED = new Set([TASK_ATTR, FOOTNOTE_ATTR]);
+
 const CONFIG: Config = {
   FORBID_TAGS,
   FORBID_ATTR,
@@ -80,10 +99,16 @@ function instance(): Purifier {
   const p = DOMPurify(window);
   p.addHook("uponSanitizeAttribute", (node, data) => {
     const name = data.attrName;
-    // The renderer's checkbox placeholders, and only those of this render.
-    if (name === TASK_ATTR) {
+    // The renderer's checkbox placeholders and footnote marks, and only
+    // those of this render.
+    if (NONCED.has(name)) {
       if (nonce && data.attrValue.startsWith(`${nonce}:`)) data.forceKeepAttr = true;
       else data.keepAttr = false;
+      return;
+    }
+    // A footnote's id is the renderer's to give (FOOTNOTE_ID).
+    if (name === "id" && FOOTNOTE_ID.test(data.attrValue)) {
+      data.keepAttr = false;
       return;
     }
     // A heading keeps its anchor. DOMPurify drops an id that names a property
@@ -111,8 +136,8 @@ function instance(): Purifier {
 /**
  * Sanitize an HTML string into a fragment of the current document.
  *
- * `trusted` is the nonce the renderer stamped on its own placeholders for this
- * render; without it none survive.
+ * `trusted` is the nonce the renderer stamped on its own placeholders and
+ * footnote marks for this render; without it none survive.
  */
 export function sanitize(html: string, trusted = ""): DocumentFragment {
   const p = instance();

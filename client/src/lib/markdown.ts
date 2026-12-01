@@ -1,9 +1,34 @@
-import { Lexer, Parser, Renderer, walkTokens, type MarkedOptions, type Token, type Tokens } from "marked";
+import {
+  Lexer,
+  Marked,
+  Parser,
+  Renderer,
+  walkTokens,
+  type MarkedOptions,
+  type RendererExtension,
+  type Token,
+  type Tokens,
+} from "marked";
 
+import { CALLOUT, CALLOUT_ICONS, CALLOUT_TYPES, calloutName, chevronIcon, type Callout } from "./callouts";
+import {
+  FOOTNOTE_DEF,
+  FOOTNOTE_REF,
+  footnoteId,
+  footnoteList,
+  footnoteRefId,
+  footnoteSignature,
+  numberFootnotes,
+  refNumber,
+  type FootnoteRef,
+} from "./footnotes";
 import type { Highlight } from "./highlight";
+import { t } from "./i18n";
 import { COLLAPSED_RE } from "./markdown-source";
-import { decorate, UPLOADING, UPLOADING_CLASS } from "./prose";
-import { sanitize, TASK_ATTR } from "./sanitize";
+import type { MathResult } from "./math";
+import { isMathInfo, maskInlineMath, MATH_BLOCK, MATH_INLINE, type BlockMath, type InlineMath } from "./math-spec";
+import { decorate, PROSE, UPLOADING, UPLOADING_CLASS } from "./prose";
+import { FOOTNOTE_ATTR, sanitize, TASK_ATTR } from "./sanitize";
 
 // Markdown → safe HTML, in the Nuxt app's look.
 //
@@ -12,8 +37,10 @@ import { sanitize, TASK_ATTR } from "./sanitize";
 //   1. marked renders HTML, with a few renderer overrides: heading ids, the
 //      GFM task-list classes, task checkboxes as placeholders the sanitizer
 //      will only keep from this render, code blocks through Shiki, a
-//      ```chart block drawn as a chart (lib/chart.ts), and a ```mermaid
-//      block drawn as a diagram (lib/mermaid.ts);
+//      ```chart block drawn as a chart (lib/chart.ts), a ```mermaid block
+//      drawn as a diagram (lib/mermaid.ts) — and three extensions of the
+//      syntax: footnotes (lib/footnotes.ts), callouts (lib/callouts.ts) and
+//      math (lib/math-spec.ts, drawn by KaTeX in lib/math.ts);
 //   2. DOMPurify sanitizes all of it (lib/sanitize.ts) — a note's raw HTML
 //      included;
 //   3. the result is dressed as the prose components dressed it
@@ -24,11 +51,34 @@ import { sanitize, TASK_ATTR } from "./sanitize";
 // blocks into heading sections (markdown-sections.ts) and render each slice on
 // its own, which is how the folds work.
 
-const OPTIONS: MarkedOptions = {
+/** A renderer extension that hands its token to this render's NotesRenderer, which holds the render's state. */
+const drawnBy = (name: string, draw: (renderer: NotesRenderer, token: Tokens.Generic) => string): RendererExtension => ({
+  name,
+  renderer(token) {
+    return draw(this.parser.renderer as unknown as NotesRenderer, token);
+  },
+});
+
+const OPTIONS: MarkedOptions = new Marked({
   gfm: true,
   // CommonMark line breaks, as remark: a single newline is a space, not <br>.
   breaks: false,
-};
+  // Emphasis does not look for its closing * or _ inside a formula.
+  hooks: { emStrongMask: maskInlineMath },
+  extensions: [
+    FOOTNOTE_DEF,
+    FOOTNOTE_REF,
+    CALLOUT,
+    MATH_BLOCK,
+    MATH_INLINE,
+    // A definition is drawn in the list at the end of the note (renderFootnotes), not where it stands.
+    drawnBy("footnoteDef", () => ""),
+    drawnBy("footnoteRef", (r, token) => r.footnoteRef(token as FootnoteRef)),
+    drawnBy("callout", (r, token) => r.callout(token as Callout)),
+    drawnBy("math", (r, token) => r.math(token as InlineMath)),
+    drawnBy("mathBlock", (r, token) => r.mathBlock((token as BlockMath).text)),
+  ],
+}).defaults;
 
 // Heading ids, assigned once per document so two "Notes" headings in
 // different sections still get distinct anchors. Kept beside the tokens
@@ -99,6 +149,7 @@ function lexAll(src: string): Token[] {
     tokens = [{ type: "paragraph", raw: src, text: src, tokens: [{ type: "text", raw: src, text: src }] } as Token];
   }
   assignHeadingIds(tokens);
+  numberFootnotes(tokens);
   return tokens;
 }
 
@@ -142,12 +193,14 @@ export function isMermaidInfo(info: string | null | undefined): boolean {
   return firstWord(info) === "mermaid";
 }
 
+export { isMathInfo };
+
 /** A block that is drawn rather than shown as code. */
-const isDrawn = (info: string | null | undefined) => isChartInfo(info) || isMermaidInfo(info);
+const isDrawn = (info: string | null | undefined) => isChartInfo(info) || isMermaidInfo(info) || isMathInfo(info);
 
 /**
  * Every fenced block's info string — what the highlighter has to load for.
- * A chart or a diagram is drawn, not highlighted, and is left out.
+ * A chart, a diagram or a formula is drawn, not highlighted, and is left out.
  */
 export function codeInfos(tokens: Token[]): string[] {
   const infos: string[] = [];
@@ -175,11 +228,26 @@ export function hasMermaid(tokens: Token[]): boolean {
   return hasFence(tokens, isMermaidInfo);
 }
 
+/**
+ * Whether any block, however deep — a list, a quote, a callout, a footnote —
+ * holds math: `$…$`, `$$…$$` or a ```math fence. What KaTeX has to load for.
+ */
+export function hasMath(tokens: Token[]): boolean {
+  let found = false;
+  walkTokens(tokens, (t) => {
+    if (t.type === "math" || t.type === "mathBlock" || (t.type === "code" && isMathInfo((t as Tokens.Code).lang))) found = true;
+  });
+  return found;
+}
+
 /** A chart block's source drawn as HTML: lib/chart.ts's drawChart, once it has loaded. */
 export type DrawChart = (source: string) => string;
 
 /** A mermaid block's source drawn as HTML: lib/mermaid.ts's drawMermaid, once it has loaded. */
 export type DrawMermaid = (source: string) => string;
+
+/** A formula's TeX drawn as MathML: lib/math.ts's drawMath, once it has loaded. */
+export type DrawMath = (tex: string, display: boolean) => MathResult;
 
 /**
  * Tick or clear the Nth task checkbox (document order) in already-lexed
@@ -190,7 +258,9 @@ export type DrawMermaid = (source: string) => string;
 export function setTaskChecked(tokens: Token[], n: number, checked: boolean): boolean {
   let count = 0;
   let found = false;
-  walkTokens(tokens, (t) => {
+  // A footnote's tasks are drawn in the list at the end, disabled, and are
+  // not counted — nor are they by markdown-source's toggleNthTask.
+  walkTokens(tokens.filter((t) => t.type !== "footnoteDef"), (t) => {
     if (t.type !== "checkbox" || found) return;
     if (count++ === n) {
       (t as Tokens.Checkbox).checked = checked;
@@ -204,16 +274,26 @@ const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 class NotesRenderer extends Renderer {
+  private readonly highlight: Highlight | null;
+  private readonly chart: DrawChart | null;
+  private readonly mermaid: DrawMermaid | null;
+  private readonly drawMath: DrawMath | null;
+  private readonly scope: string;
+
   constructor(
     private readonly nonce: string,
-    private readonly highlight: Highlight | null,
-    private readonly chart: DrawChart | null,
-    private readonly mermaid: DrawMermaid | null,
+    opts: RenderOptions,
   ) {
     super();
+    this.highlight = opts.highlight ?? null;
+    this.chart = opts.chart ?? null;
+    this.mermaid = opts.mermaid ?? null;
+    this.drawMath = opts.math ?? null;
+    this.scope = opts.footnoteScope ?? DEFAULT_SCOPE;
   }
 
   override code({ text, lang }: Tokens.Code): string {
+    if (isMathInfo(lang)) return this.mathBlock(text.replace(/\n$/, ""));
     if (isDrawn(lang)) {
       // Drawn once its renderer has loaded; until then (or if it cannot
       // load) the block's source shows as it is — never highlighted.
@@ -266,7 +346,96 @@ class NotesRenderer extends Renderer {
   override checkbox({ checked }: Tokens.Checkbox): string {
     return `<span ${TASK_ATTR}="${this.nonce}:${checked ? 1 : 0}"></span> `;
   }
+
+  // ── Footnotes ──────────────────────────────────────────────────────────
+  // The ids are the scope's and the numbers' (lib/footnotes.ts), marked for
+  // the sanitizer with this render's nonce and set by decorate().
+
+  footnoteRef(token: FootnoteRef): string {
+    const number = refNumber(token);
+    // Never defined: the reference stays as it was written.
+    if (!number) return escapeHtml(token.raw);
+    const { n, nth } = number;
+    const label = escapeHtml(t("footnotes.ref", { n }));
+    const id = footnoteRefId(this.scope, n, nth);
+    return (
+      `<sup><a href="#${footnoteId(this.scope, n)}" class="${PROSE.footnoteLink}" ` +
+      `${FOOTNOTE_ATTR}="${this.nonce}:${id}" aria-label="${label}">${n}</a></sup>`
+    );
+  }
+
+  /** The list at the end of the note: each footnote's text, then a way back to each of its references. */
+  footnotes(list: ReturnType<typeof footnoteList>): string {
+    if (!list.length) return "";
+    let items = "";
+    for (const { def, n, refs } of list) {
+      let back = "";
+      for (let nth = 1; nth <= refs; nth++) {
+        const label = escapeHtml(t("footnotes.back", { n: nth > 1 ? `${n}-${nth}` : n }));
+        back +=
+          ` <a href="#${footnoteRefId(this.scope, n, nth)}" class="${PROSE.footnoteBack}" ${FOOTNOTE_ATTR}="${this.nonce}:" ` +
+          `aria-label="${label}">\u21a9\ufe0e${nth > 1 ? `<sup>${nth}</sup>` : ""}</a>`;
+      }
+      // The way back ends the last paragraph, as on GitHub; after anything
+      // else, a list or a code block, it has a line of its own.
+      const last = def.tokens.at(-1);
+      const body =
+        last?.type === "paragraph"
+          ? `${this.parser.parse(def.tokens.slice(0, -1))}<p>${this.parser.parseInline((last as Tokens.Paragraph).tokens)}${back}</p>`
+          : `${this.parser.parse(def.tokens)}${back ? `<p>${back.trim()}</p>` : ""}`;
+      items += `<li class="${PROSE.footnote}" ${FOOTNOTE_ATTR}="${this.nonce}:${footnoteId(this.scope, n)}">${body}</li>\n`;
+    }
+    const title = escapeHtml(t("footnotes.title"));
+    return `<section class="${PROSE.footnotes}"><div class="${PROSE.footnotesTitle}">${title}</div><ol class="${PROSE.footnotesList}">\n${items}</ol></section>\n`;
+  }
+
+  // ── Callouts ───────────────────────────────────────────────────────────
+
+  callout(token: Callout): string {
+    const [head, ...body] = token.tokens;
+    const look = PROSE.calloutLook[token.kind];
+    const names = Object.fromEntries(CALLOUT_TYPES.map((type) => [type, t(`callout.${type}`)])) as Record<
+      Callout["kind"],
+      string
+    >;
+    const title = head.tokens.length ? this.parser.parseInline(head.tokens) : escapeHtml(calloutName(token, names));
+    const heading = `${CALLOUT_ICONS[token.kind]}<span>${title}</span>`;
+    const inner = body.length ? `<div class="${PROSE.calloutBody}">${this.parser.parse(body)}</div>` : "";
+    const box = `${PROSE.callout} ${look.box}`;
+    if (!token.fold) return `<div class="${box}"><div class="${PROSE.calloutTitle} ${look.title}">${heading}</div>${inner}</div>\n`;
+    // Foldable: a <details>, open or not as the marker said; the reader's
+    // opening and closing it is not written back to the note.
+    const open = token.fold === "+" ? " open" : "";
+    const summary = `<summary class="${PROSE.calloutTitle} ${PROSE.calloutSummary} ${look.title}">${heading}${chevronIcon(PROSE.calloutChevron)}</summary>`;
+    return `<details class="${box}"${open}>${summary}${inner}</details>\n`;
+  }
+
+  // ── Math ───────────────────────────────────────────────────────────────
+  // Until KaTeX has loaded (or if it cannot), a formula shows its source:
+  // inline as it was written, on its own lines as code.
+
+  math(token: InlineMath): string {
+    if (!this.drawMath) return escapeHtml(token.raw);
+    const drawn = this.drawMath(token.text, token.display);
+    if ("html" in drawn) return drawn.html;
+    const why = escapeHtml(drawn.error ? `${t("math.error")}: ${drawn.error}` : t("math.error"));
+    return `<span class="${PROSE.mathError}" title="${why}">${escapeHtml(token.raw)}</span>`;
+  }
+
+  mathBlock(tex: string): string {
+    const source = `<pre><code>${escapeHtml(tex)}</code></pre>`;
+    if (!this.drawMath) return `${source}\n`;
+    const drawn = this.drawMath(tex, true);
+    if ("html" in drawn) return `<div class="${PROSE.math}">${drawn.html}</div>\n`;
+    // As a chart that cannot be drawn says so: why, above the source.
+    const heading = `<div class="${PROSE.chartErrorHeading}">${CALLOUT_ICONS.warning}${escapeHtml(t("math.error"))}</div>`;
+    const why = drawn.error ? `<div class="${PROSE.chartErrorText}">${escapeHtml(drawn.error)}</div>` : "";
+    return `<div class="${PROSE.chartError}">${heading}${why}${source}</div>\n`;
+  }
 }
+
+// The footnote scope of a render that was given none (lib/footnotes.ts).
+const DEFAULT_SCOPE = "0";
 
 function makeNonce(): string {
   const bytes = new Uint8Array(12);
@@ -281,6 +450,14 @@ export interface RenderOptions {
   chart?: DrawChart | null;
   /** The diagram renderer, once it has loaded; until then a mermaid block shows its source. */
   mermaid?: DrawMermaid | null;
+  /** The formula renderer (KaTeX), once it has loaded; until then math shows its source. */
+  math?: DrawMath | null;
+  /**
+   * What sets this render's footnote ids apart from another's on the same
+   * page (lib/footnotes.ts newFootnoteScope): the note and an editor's
+   * preview each have their own.
+   */
+  footnoteScope?: string;
   /** Task checkboxes can be ticked — the note view. The preview keeps them disabled. */
   interactiveTasks?: boolean;
 }
@@ -289,18 +466,46 @@ export interface RenderOptions {
 export function renderTokens(tokens: Token[], opts: RenderOptions = {}): string {
   if (!tokens.length) return "";
   const nonce = makeNonce();
-  const renderer = new NotesRenderer(nonce, opts.highlight ?? null, opts.chart ?? null, opts.mermaid ?? null);
+  return finish(nonce, opts, (parser) => parser.parse(tokens), () => tokens.map((t) => t.raw).join(""));
+}
+
+/** Marked's output through the sanitizer and decorate(), as HTML for v-html. */
+function finish(
+  nonce: string,
+  opts: RenderOptions,
+  render: (parser: Parser) => string,
+  source: () => string,
+): string {
+  const renderer = new NotesRenderer(nonce, opts);
   let html: string;
   try {
-    html = new Parser({ ...OPTIONS, renderer }).parse(tokens);
+    html = render(new Parser({ ...OPTIONS, renderer }));
   } catch {
-    html = `<p>${escapeHtml(tokens.map((t) => t.raw).join(""))}</p>`;
+    html = `<p>${escapeHtml(source())}</p>`;
   }
   const fragment = sanitize(html, nonce);
   decorate(fragment, { nonce, interactiveTasks: !!opts.interactiveTasks });
   const host = document.createElement("div");
   host.append(fragment);
   return host.innerHTML;
+}
+
+/**
+ * The note's footnotes as the list at its end, sanitized and decorated: ""
+ * for a note without any. `tokens` is the whole note, as lexMarkdown gave it
+ * — the list is the note's, however it is sliced to be drawn. Tasks in a
+ * footnote are drawn, never ticked.
+ */
+export function renderFootnotes(tokens: Token[], opts: RenderOptions = {}): string {
+  const list = footnoteList(tokens);
+  if (!list.length) return "";
+  const nonce = makeNonce();
+  return finish(
+    nonce,
+    { ...opts, interactiveTasks: false },
+    (parser) => (parser.renderer as unknown as NotesRenderer).footnotes(list),
+    () => list.map(({ def }) => def.raw).join(""),
+  );
 }
 
 /**
@@ -336,30 +541,45 @@ export function renderBlocks(
   cache?: BlockCache,
 ): RenderedBlock[] {
   const seen = new Map<string, number>();
-  return tokens.map((t, i) => {
+  const blocks: RenderedBlock[] = [];
+  let footnotesLine: number | null = null;
+  tokens.forEach((t, i) => {
+    // A footnote's definition draws nothing where it stands; the list of
+    // them is the last block, at the line the first one is written on.
+    if (t.type === "footnoteDef") {
+      footnotesLine ??= Math.trunc(lines[i] ?? 0);
+      return;
+    }
     const html = renderBlock(t, opts, cache);
     // Two identical blocks are still two: the nth of them gets its own key.
     const base = `${headingIds.get(t) ?? ""}\u0000${t.raw}`;
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
-    return { key: `${base}\u0000${n}\u0000${html.length}`, line: Math.trunc(lines[i] ?? 0), html };
+    blocks.push({ key: `${base}\u0000${n}\u0000${html.length}`, line: Math.trunc(lines[i] ?? 0), html });
   });
+  if (footnotesLine !== null) {
+    const { key, html } = renderFootnotesBlock(tokens, opts, cache);
+    if (html) blocks.push({ key: `\u0000footnotes\u0000${key}\u0000${html.length}`, line: footnotesLine, html });
+  }
+  return blocks;
 }
 
 /**
  * Rendered blocks, kept from one render of a changing text to the next: the
  * editor's preview, where an edit changes one block and leaves the rest as
  * they were. Each is found again by its source, its heading id (numbering can
- * shift as headings come and go), and the highlighter, chart and diagram
- * renderers it was drawn with. One per preview; dropped with it.
+ * shift as headings come and go), the numbers of its footnote references
+ * (which shift as references come and go), and the highlighter, chart,
+ * diagram and formula renderers it was drawn with. One per preview; dropped
+ * with it.
  */
 export type BlockCache = Map<string, string>;
 
 // Past this many blocks the cache starts over: a long session's worth of
 // edits, and well past any one note.
 const BLOCK_CACHE_LIMIT = 5000;
-// A number per highlighter, chart or diagram renderer, for the cache key: a
-// block drawn before one of them loaded is drawn again once it has.
+// A number per highlighter, chart, diagram or formula renderer, for the cache
+// key: a block drawn before one of them loaded is drawn again once it has.
 const rendererIds = new WeakMap<object, number>();
 let nextRendererId = 1;
 
@@ -370,19 +590,41 @@ function rendererId(renderer: object | null | undefined): number {
   return id;
 }
 
-function renderBlock(token: Token, opts: RenderOptions, cache?: BlockCache): string {
-  if (!cache || opts.interactiveTasks) return renderTokens([token], opts);
-  const drawnBy = `${rendererId(opts.highlight)}.${rendererId(opts.chart)}.${rendererId(opts.mermaid)}`;
-  const key = `${drawnBy}\u0000${headingIds.get(token) ?? ""}\u0000${token.raw}`;
-  const hit = cache.get(key);
+/** What a block is drawn with: the renderers that had loaded, and the footnote scope its ids are in. */
+function drawnWith(opts: RenderOptions): string {
+  const renderers = [opts.highlight, opts.chart, opts.mermaid, opts.math].map(rendererId).join(".");
+  return `${renderers}.${opts.footnoteScope ?? DEFAULT_SCOPE}`;
+}
+
+function cached(key: string, cache: BlockCache | undefined, render: () => string): string {
+  const hit = cache?.get(key);
   if (hit !== undefined) return hit;
-  const html = renderTokens([token], opts);
-  if (cache.size >= BLOCK_CACHE_LIMIT) cache.clear();
-  cache.set(key, html);
+  const html = render();
+  if (cache) {
+    if (cache.size >= BLOCK_CACHE_LIMIT) cache.clear();
+    cache.set(key, html);
+  }
   return html;
 }
 
-/** Markdown source straight to HTML — the editor's preview. */
+function renderBlock(token: Token, opts: RenderOptions, cache?: BlockCache): string {
+  if (!cache || opts.interactiveTasks) return renderTokens([token], opts);
+  // A footnote's number is the whole note's: an edit above a block can
+  // renumber its references while its own source stays the same.
+  const key = `${drawnWith(opts)}\u0000${headingIds.get(token) ?? ""}\u0000${footnoteSignature(token)}\u0000${token.raw}`;
+  return cached(key, cache, () => renderTokens([token], opts));
+}
+
+/** The footnotes' list for the preview, through the block cache, and the key it is kept by. */
+function renderFootnotesBlock(tokens: Token[], opts: RenderOptions, cache?: BlockCache): { key: string; html: string } {
+  const list = footnoteList(tokens);
+  let key = `footnotes\u0000${drawnWith(opts)}`;
+  for (const { def, n, refs } of list) key += `\u0000${n}.${refs}.${footnoteSignature(def)}\u0000${def.raw}`;
+  return { key, html: cached(key, cache, () => renderFootnotes(tokens, opts)) };
+}
+
+/** Markdown source straight to HTML, footnotes and all — a note drawn whole, without folds. */
 export function renderMarkdown(src: string, opts: RenderOptions = {}): string {
-  return renderTokens(lexMarkdown(src), opts);
+  const tokens = lexMarkdown(src);
+  return renderTokens(tokens, opts) + renderFootnotes(tokens, opts);
 }

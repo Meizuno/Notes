@@ -1,6 +1,8 @@
 """The pre-render's markdown, without a server: what a crawler is given for a
 note's content. The page around it is tested end to end in test_spa.py."""
 
+import pytest
+
 from notes.shared.api.seo import first_image, render_markdown
 
 EVIL = "<img src=x onerror=alert(1)>"
@@ -155,3 +157,106 @@ def test_the_first_picture_a_preview_could_fetch() -> None:
         "w",
     )
     assert first_image("No pictures. ![p](data:image/png;base64,AAAA)") is None
+
+
+# ── Footnotes, callouts and math ─────────────────────────────────────────────
+
+
+def test_footnotes_are_raised_numbers_and_a_list_at_the_end() -> None:
+    html = render_markdown(
+        "Cites b[^b], then a.[^a] Again b[^B]; and x[^x].\n\n"
+        "[^a]: Alpha, with a [link](/other).\n"
+        "[^b]: Beta.\n"
+        "[^unused]: Never cited.\n\n"
+        "After."
+    )
+    assert html == (
+        "<p>Cites b<sup>1</sup>, then a.<sup>2</sup> Again b<sup>1</sup>; "
+        "and x[^x].</p>\n"
+        "<p>After.</p>\n"
+        "<hr>\n<ol>\n"
+        "<li><p>Beta.</p>\n</li>\n"
+        '<li><p>Alpha, with a <a href="/other" rel="noopener noreferrer">link</a>.'
+        "</p>\n</li>\n"
+        "<li><p>Never cited.</p>\n</li>\n"
+        "</ol>\n"
+    )
+
+
+def test_a_footnote_is_not_read_inside_code_and_its_words_are_text() -> None:
+    html = render_markdown(f"`[^1]` x[^1]\n\n[^1]: {EVIL}")
+    assert "<code>[^1]</code> x<sup>1</sup>" in html
+    assert "onerror" not in html
+
+
+def test_a_callout_is_a_quote_with_its_type_as_a_bold_label() -> None:
+    assert render_markdown("> [!NOTE]\n> Worth knowing.") == (
+        "<blockquote>\n<p><strong>Note:</strong> Worth knowing.</p>\n</blockquote>\n"
+    )
+    assert render_markdown("> [!tip]- A *title*\n> Body.") == (
+        "<blockquote>\n<p><strong>Tip:</strong> A <em>title</em>\nBody.</p>\n"
+        "</blockquote>\n"
+    )
+    assert render_markdown("> [!question]\n>\n> - a list") == (
+        "<blockquote>\n<p><strong>Question:</strong></p>\n<ul>\n<li>a list</li>\n"
+        "</ul>\n</blockquote>\n"
+    )
+
+
+def test_a_quote_that_is_not_a_callout_is_left_alone() -> None:
+    assert render_markdown("> Not [!NOTE] at the start.") == (
+        "<blockquote>\n<p>Not [!NOTE] at the start.</p>\n</blockquote>\n"
+    )
+    assert "<strong>" not in render_markdown("> [!NOTE]: a definition-ish line")
+
+
+def test_math_is_its_tex_as_code() -> None:
+    html = render_markdown(
+        "Inline $E = mc^2$ and $$x$$.\n\n$$\n\\frac{a}{b} < c\n$$\n\n"
+        "```math\n\\sqrt{2}\n```"
+    )
+    assert html == (
+        "<p>Inline <code>E = mc^2</code> and <code>x</code>.</p>\n"
+        "<pre><code>\\frac{a}{b} &lt; c</code></pre>\n"
+        '<pre><code class="language-math">\\sqrt{2}\n</code></pre>\n'
+    )
+
+
+@pytest.mark.parametrize(
+    "markdown",
+    [
+        "It costs $5 and $10.",
+        "From $5-$10, about $20,000.",
+        "- Coffee: $3\n- Tea: $2.50 to $4",
+        "| Item | Price |\n|---|---|\n| Book | $12 |\n| Pen | $1.50 |",
+        "Escaped: \\$x\\$.",
+        "Code: `$x$` and\n\n```\n$y$\n```",
+        "$10, or `$x$`",
+    ],
+)
+def test_a_price_is_never_math(markdown: str) -> None:
+    # Every dollar is still there: a formula would have lost two.
+    assert render_markdown(markdown).count("$") == markdown.count("$")
+
+
+def test_the_same_dollars_are_math_on_both_sides() -> None:
+    # A formula a paragraph opens with, as the client reads one.
+    from notes.shared.formulas import read_inline_math
+
+    cases = {
+        "$x$": "x",
+        "$2x$": "2x",
+        "$a \\$ b$": "a \\$ b",
+        "$$\\sum_i i$$": "\\sum_i i",
+        "$5 and $10": None,
+        "$5-$10": None,
+        "$ x$": None,
+        "$x $": None,
+        "$HOME and $PATH": None,
+        "$10, `$x$`": None,
+        "$": None,
+        "$$": None,
+    }
+    for src, tex in cases.items():
+        found = read_inline_math(src)
+        assert (found.tex if found else None) == tex, src

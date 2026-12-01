@@ -504,7 +504,8 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         description=(
             "How to write a note's content in this vault: the Markdown it "
             "draws, chart blocks (line, bar, area, pie, scatter from CSV), "
-            "mermaid diagrams (flowchart, sequence), "
+            "mermaid diagrams (flowchart, sequence), footnotes for sources, "
+            "callouts (note, tip, important, warning, caution), math in TeX, "
             "links between notes that become backlinks, folding headings, "
             "tasks, the HTML allowed, and what tags, status and language are "
             "for. Read it before writing anything beyond plain text."

@@ -191,6 +191,35 @@ const TOOLS: Tool[][] = [
 ];
 const toolLabel = (tool: Tool) => t(`editor.tools.${tool.action}`);
 
+// A note's sources, an aside in a box, a formula (lib/markdown-edit.ts): the
+// last group of buttons, and on a phone, where the row is full already, one
+// menu instead.
+const INSERTS: Tool[] = [
+  { action: "footnote", icon: "i-lucide-superscript" },
+  { action: "callout", icon: "i-lucide-info" },
+  { action: "math", icon: "i-lucide-sigma" },
+];
+// The edit waits for the menu to close: until then the menu holds the focus,
+// and the text could not take it back.
+let inserting: MarkdownAction | null = null;
+const insertMenu = computed(() =>
+  INSERTS.map((tool) => ({
+    label: toolLabel(tool),
+    icon: tool.icon,
+    onSelect: () => {
+      inserting = tool.action;
+    },
+  })),
+);
+function afterInsertMenu(e: Event) {
+  const action = inserting;
+  inserting = null;
+  if (!action) return;
+  // The text keeps the focus apply() gives it, rather than the menu's button.
+  e.preventDefault();
+  void apply(action);
+}
+
 function textareaEl(): HTMLTextAreaElement | null {
   const host = editorRef.value;
   return host?.textareaRef ?? host?.$el?.querySelector("textarea") ?? null;
@@ -426,6 +455,36 @@ function onSubmit() {
             data-image-picker
             @change="onImagesPicked"
           />
+          <div class="hidden shrink-0 items-center gap-0.5 sm:flex">
+            <UTooltip v-for="tool in INSERTS" :key="tool.action" :text="toolLabel(tool)">
+              <UButton
+                :icon="tool.icon"
+                :aria-label="toolLabel(tool)"
+                variant="ghost"
+                color="neutral"
+                size="sm"
+                class="shrink-0"
+                :disabled="mode === 'preview'"
+                @click="apply(tool.action)"
+              />
+            </UTooltip>
+          </div>
+          <UDropdownMenu
+            :items="insertMenu"
+            :disabled="mode === 'preview'"
+            :content="{ onCloseAutoFocus: afterInsertMenu }"
+          >
+            <UButton
+              icon="i-lucide-plus"
+              trailing-icon="i-lucide-chevron-down"
+              :aria-label="t('editor.tools.insert')"
+              variant="ghost"
+              color="neutral"
+              size="sm"
+              class="shrink-0 sm:hidden"
+              :disabled="mode === 'preview'"
+            />
+          </UDropdownMenu>
         </div>
         <UTooltip :text="t('editor.tidy')">
           <UButton

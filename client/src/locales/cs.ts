@@ -149,6 +149,10 @@ const cs: Messages = {
       chart: "Graf",
       diagram: "Diagram",
       image: "Obrázek",
+      footnote: "Poznámka pod čarou",
+      callout: "Zvýrazněný blok",
+      math: "Vzorec",
+      insert: "Vložit",
     },
     sample: {
       bold: "tučný text",
@@ -158,6 +162,8 @@ const cs: Messages = {
       chartTitle: "Název grafu",
       chartData: "Měsíc, Řada A, Řada B\nLed, 3, 5\nÚno, 4, 2\nBře, 6, 4",
       diagram: "  A[Nápad] --> B{Stojí to za to?}\n  B -->|ano| C[Napsat]\n  B -->|ne| D[Odložit]",
+      footnote: "Zdroj",
+      callout: "Dobré vědět.",
     },
     image: {
       uploading: "Nahrávání {name}…",
@@ -405,6 +411,21 @@ const cs: Messages = {
     print: "Tisk / PDF",
     folder: "Exportovat složku",
     all: "Exportovat všechny poznámky",
+  },
+  footnotes: {
+    title: "Poznámky pod čarou",
+    ref: "Poznámka pod čarou {n}",
+    back: "Zpět na odkaz {n}",
+  },
+  callout: {
+    note: "Poznámka",
+    tip: "Tip",
+    important: "Důležité",
+    warning: "Varování",
+    caution: "Pozor",
+  },
+  math: {
+    error: "Tento vzorec nelze přečíst",
   },
 };
 

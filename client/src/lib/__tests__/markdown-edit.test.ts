@@ -86,3 +86,31 @@ describe("the editor's markdown actions", () => {
     expect(run("a\n||", "bullet")).toBe("a\n- ||");
   });
 });
+
+describe("the footnote, callout and formula buttons", () => {
+  it("put a footnote's reference at the caret and its numbered definition at the end, to be typed", () => {
+    expect(run("A claim|| here.", "footnote")).toBe("A claim[^1] here.\n\n[^1]: |Source|\n");
+    expect(run("|One|.\n", "footnote")).toBe("One[^1].\n\n[^1]: |Source|\n");
+    // The next number, straight under the definitions already at the end.
+    expect(run("A[^1] and b||.\n\n[^1]: First.\n    Goes on.\n\n", "footnote")).toBe(
+      "A[^1] and b[^2].\n\n[^1]: First.\n    Goes on.\n[^2]: |Source|\n",
+    );
+    expect(run("||", "footnote")).toBe("[^1]\n\n[^1]: |Source|\n");
+  });
+
+  it("quote the selected lines under a NOTE marker, the type selected — or start one from a sample", () => {
+    expect(run("Intro.\n|First\n\nsecond|\nNext.", "callout")).toBe(
+      "Intro.\n> [!|NOTE|]\n> First\n>\n> second\n\nNext.",
+    );
+    expect(run("Text||", "callout")).toBe("Text\n\n> [!NOTE]\n> |Worth knowing.|");
+    expect(run("a\n\n||\n\nb", "callout")).toBe("a\n\n> [!NOTE]\n> |Worth knowing.|\n\nb");
+  });
+
+  it("put a formula inline among words, and on lines of its own where it stands alone", () => {
+    expect(run("Energy: || here", "math")).toBe("Energy: $|E = mc^2|$ here");
+    expect(run("so |x^2| is", "math")).toBe("so $|x^2|$ is");
+    expect(run("so $|x^2|$ is", "math")).toBe("so |x^2| is");
+    expect(run("a\n||\nb", "math")).toBe("a\n$$\n|E = mc^2|\n$$\nb");
+    expect(run("|a = b\nc = d|", "math")).toBe("$$\n|a = b\nc = d|\n$$");
+  });
+});

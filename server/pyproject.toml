@@ -19,6 +19,8 @@ dependencies = [
     "pyjwt>=2.10.0",
     # The search-engine copy of a public note: markdown to HTML, then cleaned.
     "markdown-it-py>=3.0.0",
+    # Footnotes and $$ math blocks for it: what the client draws, in the copy.
+    "mdit-py-plugins>=0.4.0",
     "nh3>=0.2.18",
     # Multipart bodies: an image uploaded into a note (POST /api/files).
     "python-multipart>=0.0.20",

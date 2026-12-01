@@ -57,7 +57,9 @@ function onHeadingClick(e: MouseEvent) {
        grid-template-rows 1fr→0fr, which only zeroes its first row. Wrapping
        all the body content in one div keeps it to one row so the whole section
        actually collapses (not just its first block). -->
-  <div class="kb-fold-block" :class="{ 'is-folded': collapsed }">
+  <!-- data-fold: which section this fold is, for a jump to a footnote
+       inside it to open it (NoteContent). -->
+  <div class="kb-fold-block" :class="{ 'is-folded': collapsed }" :data-fold="section.index">
     <div class="kb-fold-block-inner">
       <div v-if="section.blocks.length" v-html="blocksHtml" />
       <NoteSection v-for="child in section.children" :key="child.index" :section="child" />

@@ -11,7 +11,9 @@ in, because clients differ in what they pass to their model:
 
 Keep it in step with what the client renders: client/src/lib/chart-spec.ts
 (the chart block), lib/mermaid-spec.ts (the diagram block, and
-shared/diagrams.py, which reads it for crawlers), lib/highlight.ts (the
+shared/diagrams.py, which reads it for crawlers), lib/footnotes.ts,
+lib/callouts.ts (and shared/callouts.py's CALLOUT_TYPES, which a test holds
+to it), lib/math-spec.ts (and shared/formulas.py), lib/highlight.ts (the
 languages), lib/sanitize.ts (the HTML), lib/markdown-source.ts (folds),
 vault/links.py (what counts as a link to a note), and files/models.py (an
 uploaded image's path).
@@ -24,8 +26,10 @@ INSTRUCTIONS: Final = (
     "versions in other languages. A note's content is CommonMark + GitHub "
     "Flavored Markdown, and the app draws more on top: ```chart blocks (line, "
     "bar, area, pie, scatter charts from CSV), ```mermaid diagrams (flowchart "
-    "and sequenceDiagram, in Mermaid's syntax), links between notes as "
-    "[text](/slug) that show as backlinks on the note linked to, headings "
+    "and sequenceDiagram, in Mermaid's syntax), footnotes ([^1] … [^1]: "
+    "source) listed at the end, callouts (> [!NOTE], [!TIP], [!IMPORTANT], "
+    "[!WARNING], [!CAUTION]), math in TeX ($…$, $$…$$), links between notes "
+    "as [text](/slug) that show as backlinks on the note linked to, headings "
     "that fold, task lists and tables. Call writing_guide before writing a "
     "note with anything beyond plain text: it has the syntax and the limits. "
     "To change part of a note, use edit_note rather than sending the whole "
@@ -139,6 +143,76 @@ flowchart LR
   for those instead. A block with a mistake is shown with an error that names
   its line. Under every diagram the reader can open its links or messages as
   a list, and search engines get that list.
+
+## Footnotes
+For sources and asides that would break a sentence: a reference `[^1]` (or
+`[^name]`) where it belongs, and its text anywhere in the note, usually at the
+end:
+
+```md
+Event sourcing keeps every change as an event.[^fowler] Replays rebuild state.[^2]
+
+[^fowler]: [Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html), 2005.
+[^2]: Its text goes on over the lines
+    indented under it.
+
+    A second paragraph is indented too.
+```
+
+- The app numbers footnotes 1, 2, 3… in the order they are first referred
+  to, whatever their labels, and lists them under the note's last section,
+  each with a way back to its references. Refer to one as often as needed.
+- Put a note's sources in footnotes rather than in a hand-made "Sources"
+  list: each claim then points at its source.
+- A reference to a label that is never defined stays as text; a definition
+  nothing refers to is still listed. Labels have no spaces.
+- Links in a footnote are ordinary links: `[text](/slug)` there makes a
+  backlink too.
+
+## Callouts
+A quote that opens with a type marker is drawn as a coloured box with an
+icon — for what the reader must not miss, not for decoration:
+
+```md
+> [!WARNING]
+> Back up the database before migrating.
+
+> [!tip] A title of its own
+> Any Markdown goes in the body: lists, code, a chart.
+
+> [!note]- Folded until opened
+> `-` after the marker folds it; `+` makes it foldable but open.
+```
+
+- The types: `[!NOTE]` (background worth knowing), `[!TIP]` (a better way),
+  `[!IMPORTANT]` (key to the goal), `[!WARNING]` (needs attention now),
+  `[!CAUTION]` (a risk or a mistake to avoid). Any case. Words after the
+  marker replace the type's name as the title.
+- Any other type, `[!question]` say, is drawn as a NOTE under its own name.
+- Every line of the callout starts with `>`; a blank line without `>` ends
+  it. A callout can sit in a list item or inside another quote.
+- One or two in a note: a note made of callouts has none that stands out.
+
+## Math
+TeX, drawn by KaTeX. Inline: `$E = mc^2$`. Display, on lines of its own —
+or in a fenced block whose info string is `math`:
+
+```md
+$$
+\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}
+$$
+```
+
+- Prices stay text: the opening `$` must not be followed by a space, and the
+  closing `$` must not follow a space or come before a digit — "it costs $5
+  and $10" is not math. A dollar that must never open a formula is `\\$`.
+- Math is never read inside code spans or code blocks.
+- KaTeX's syntax: `\\frac`, `\\sqrt`, `^`/`_`, `\\sum`, `\\int`, matrices
+  (`\\begin{pmatrix}`), `\\text{…}`, `\\color{red}{…}`, and the like. Links
+  (`\\href`, `\\url`) are not drawn. A formula KaTeX cannot read shows its
+  source, marked as an error with the reason, and the rest of the note
+  draws as usual.
+- Search engines get a formula's TeX as code.
 
 ## HTML
 Allowed: `<details><summary>…</summary>…</details>` (a section that opens on

@@ -68,6 +68,27 @@ class TestMakeSnippet:
         assert make_snippet("![image](data:image/png;base64,AAAA)") is None
 
 
+class TestWhatASnippetLeavesOut:
+    """The markers of a callout, display math and a footnote are syntax a
+    reader never sees; a snippet or an excerpt shows none of them."""
+
+    def test_a_callout_marker_and_display_dollars(self):
+        content = "> [!WARNING] Careful\n> Back up first.\n\n$$\nx^2\n$$"
+        assert make_snippet(content) == "> Careful\n> Back up first.\n\n\nx^2"
+        assert make_excerpts(content, "back") == "> Careful > Back up first. x^2"
+
+    def test_footnote_labels_but_not_the_words_around_them(self):
+        content = "A claim[^1] and more.\n\n[^1]: The source."
+        assert make_snippet(content) == "A claim and more.\n\nThe source."
+        assert make_excerpts(content, "source") == "A claim and more. The source."
+
+    def test_an_inline_formula_and_an_escaped_dollar_stay(self):
+        assert make_snippet("Costs \\$$5, and $x$.") == "Costs \\$$5, and $x$."
+        assert make_snippet("> Not [!NOTE] at the start") == (
+            "> Not [!NOTE] at the start"
+        )
+
+
 class TestParseSearch:
     def test_words_in_any_case_and_order(self):
         assert parse_search("  Kube  postgres ") == (

@@ -5,6 +5,7 @@ from datetime import datetime
 from enum import Enum, StrEnum
 from typing import Final
 
+from notes.shared.callouts import CALLOUT_MARKER
 from notes.shared.text import js_length, trim
 from notes.vault.exceptions import (
     EditNotApplied,
@@ -495,6 +496,21 @@ EXCERPTS_MAX: Final = 3
 EXCERPT_CONTEXT: Final = 80
 
 
+# What marks a block out and is never read as words: a callout's `[!TYPE]`
+# after its quote's `>`, the `$$` around a formula, a footnote's `[^label]`
+# and its definition's `[^label]:`. A snippet leaves them out, as the client
+# leaves out a heading's `#` and a quote's `>` when it shows one.
+_UNREAD: Final = re.compile(
+    rf"(>[ \t]*){CALLOUT_MARKER}[ \t]*|\[\^[^\s\[\]]+\](?::[ \t]*)?|(?<!\\)\$\$"
+)
+
+
+def readable(content: str) -> str:
+    """A note's text without the markers of its callouts, display math and
+    footnotes."""
+    return _UNREAD.sub(lambda found: found[1] or "", content)
+
+
 def _first(content: str, text: str) -> int:
     return content.lower().find(text.lower())
 
@@ -517,11 +533,12 @@ def make_snippet(content: str, search: str | None = None) -> str | None:
     """The line shown under a title in a list or a search result.
 
     Search-aware: a window of forty characters either side of the first match
-    of any of the search's terms, else the first hundred and twenty. Cut from
-    the text without its pictures (`without_pictures`). None for an empty
-    note, and for one that is only pictures.
+    of any of the search's terms, else the first hundred and twenty. Read
+    without its pictures (`without_pictures`) and without the markers no
+    reader sees (`readable`). None for an empty note, and for one that is
+    only pictures and markers.
     """
-    content = without_pictures(content)
+    content = readable(without_pictures(content))
     if not content:
         return None
     found = [
@@ -553,7 +570,7 @@ def make_excerpts(content: str, search: str | None = None) -> str | None:
     matched — the term was in the title — it is the snippet: the beginning.
     Pictures are left out, as from the snippet.
     """
-    content = without_pictures(content)
+    content = readable(without_pictures(content))
     if not content:
         return None
     spans: list[tuple[int, int]] = []

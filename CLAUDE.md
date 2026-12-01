@@ -83,6 +83,17 @@ In short:
   through `useImageUpload` (a placeholder in the text until the server
   answers). `useImagePaste` still folds an old note's `data:` images into
   short placeholders while it is edited.
+- **Footnotes, callouts and math** are marked extensions:
+  `lib/footnotes.ts` (numbered once per note at lexing, so a slice — a fold,
+  a preview block — draws the note's numbers; the list is
+  `renderFootnotes`, after the last section), `lib/callouts.ts` (and
+  `CALLOUT_TYPES`, which `shared/callouts.py` mirrors) and
+  `lib/math-spec.ts` (pandoc's `$` rules; KaTeX's MathML is `lib/math.ts`,
+  loaded by `useMath` only for a note with math). A footnote's ids come from
+  a per-render scope, stamped with the render's nonce and set after the
+  sanitizer (`FOOTNOTE_ATTR`, `FOOTNOTE_ID` in `lib/sanitize.ts`). The
+  server reads them for crawlers in `shared/api/seo.py`
+  (`shared/callouts.py`, `shared/formulas.py`).
 - **Every word of the interface goes through `lib/i18n.ts`:** `t("key")`,
   `plural("key", n)` for a counted noun, `formatInstant` for a date. The
   catalogues are `locales/en.ts` (the shape), `uk.ts` and `cs.ts` (typed
