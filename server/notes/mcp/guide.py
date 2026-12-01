@@ -11,9 +11,12 @@ in, because clients differ in what they pass to their model:
 
 Keep it in step with what the client renders: client/src/lib/chart-spec.ts
 (the chart block), lib/mermaid-spec.ts (the diagram block, and
-shared/diagrams.py, which reads it for crawlers), lib/highlight.ts (the
-languages), lib/sanitize.ts (the HTML), lib/markdown-source.ts (folds), and
-vault/links.py (what counts as a link to a note).
+shared/diagrams.py, which reads it for crawlers), lib/footnotes.ts,
+lib/callouts.ts (and shared/callouts.py's CALLOUT_TYPES, which a test holds
+to it), lib/math-spec.ts (and shared/formulas.py), lib/highlight.ts (the
+languages), lib/sanitize.ts (the HTML), lib/markdown-source.ts (folds),
+vault/links.py (what counts as a link to a note), and files/models.py (an
+uploaded image's path).
 """
 
 from typing import Final
@@ -23,10 +26,15 @@ INSTRUCTIONS: Final = (
     "versions in other languages. A note's content is CommonMark + GitHub "
     "Flavored Markdown, and the app draws more on top: ```chart blocks (line, "
     "bar, area, pie, scatter charts from CSV), ```mermaid diagrams (flowchart "
-    "and sequenceDiagram, in Mermaid's syntax), links between notes as "
-    "[text](/slug) that show as backlinks on the note linked to, headings "
+    "and sequenceDiagram, in Mermaid's syntax), footnotes ([^1] … [^1]: "
+    "source) listed at the end, callouts (> [!NOTE], [!TIP], [!IMPORTANT], "
+    "[!WARNING], [!CAUTION]), math in TeX ($…$, $$…$$), links between notes "
+    "as [text](/slug) that show as backlinks on the note linked to, headings "
     "that fold, task lists and tables. Call writing_guide before writing a "
-    "note with anything beyond plain text: it has the syntax and the limits."
+    "note with anything beyond plain text: it has the syntax and the limits. "
+    "To change part of a note, use edit_note rather than sending the whole "
+    "content back with update_note. Every change keeps the state it replaced: "
+    "list_revisions and restore_revision undo a bad one."
 )
 
 WRITING_GUIDE: Final = """\
@@ -136,14 +144,89 @@ flowchart LR
   its line. Under every diagram the reader can open its links or messages as
   a list, and search engines get that list.
 
+## Footnotes
+For sources and asides that would break a sentence: a reference `[^1]` (or
+`[^name]`) where it belongs, and its text anywhere in the note, usually at the
+end:
+
+```md
+Event sourcing keeps every change as an event.[^fowler] Replays rebuild state.[^2]
+
+[^fowler]: [Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html), 2005.
+[^2]: Its text goes on over the lines
+    indented under it.
+
+    A second paragraph is indented too.
+```
+
+- The app numbers footnotes 1, 2, 3… in the order they are first referred
+  to, whatever their labels, and lists them under the note's last section,
+  each with a way back to its references. Refer to one as often as needed.
+- Put a note's sources in footnotes rather than in a hand-made "Sources"
+  list: each claim then points at its source.
+- A reference to a label that is never defined stays as text; a definition
+  nothing refers to is still listed. Labels have no spaces.
+- Links in a footnote are ordinary links: `[text](/slug)` there makes a
+  backlink too.
+
+## Callouts
+A quote that opens with a type marker is drawn as a coloured box with an
+icon — for what the reader must not miss, not for decoration:
+
+```md
+> [!WARNING]
+> Back up the database before migrating.
+
+> [!tip] A title of its own
+> Any Markdown goes in the body: lists, code, a chart.
+
+> [!note]- Folded until opened
+> `-` after the marker folds it; `+` makes it foldable but open.
+```
+
+- The types: `[!NOTE]` (background worth knowing), `[!TIP]` (a better way),
+  `[!IMPORTANT]` (key to the goal), `[!WARNING]` (needs attention now),
+  `[!CAUTION]` (a risk or a mistake to avoid). Any case. Words after the
+  marker replace the type's name as the title.
+- Any other type, `[!question]` say, is drawn as a NOTE under its own name.
+- Every line of the callout starts with `>`; a blank line without `>` ends
+  it. A callout can sit in a list item or inside another quote.
+- One or two in a note: a note made of callouts has none that stands out.
+
+## Math
+TeX, drawn by KaTeX. Inline: `$E = mc^2$`. Display, on lines of its own —
+or in a fenced block whose info string is `math`:
+
+```md
+$$
+\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}
+$$
+```
+
+- Prices stay text: the opening `$` must not be followed by a space, and the
+  closing `$` must not follow a space or come before a digit — "it costs $5
+  and $10" is not math. A dollar that must never open a formula is `\\$`.
+- Math is never read inside code spans or code blocks.
+- KaTeX's syntax: `\\frac`, `\\sqrt`, `^`/`_`, `\\sum`, `\\int`, matrices
+  (`\\begin{pmatrix}`), `\\text{…}`, `\\color{red}{…}`, and the like. Links
+  (`\\href`, `\\url`) are not drawn. A formula KaTeX cannot read shows its
+  source, marked as an error with the reason, and the rest of the note
+  draws as usual.
+- Search engines get a formula's TeX as code.
+
 ## HTML
 Allowed: `<details><summary>…</summary>…</details>` (a section that opens on
 click), `<kbd>`, `<mark>`, `<sub>`, `<sup>`, `<abbr title="…">`. Scripts,
 styles, iframes and forms are removed.
 
 ## Images
-`![alt](https://...)`. An image pasted in the app is stored in the note as a
-`data:image/...` URI.
+- An image on the web: `![alt](https://...)`.
+- An image pasted, dropped or chosen in the app is uploaded and stored on its
+  own; the note shows it as `![alt](/api/files/<id>)`. Keep such a line as it
+  is when you edit a note, and copy it into another note to show the same
+  picture there: whoever may read a note may see the pictures it shows.
+- Never write an image as a `data:` URI: it puts the whole picture into the
+  note's text.
 
 ## Tags, status, folder, visibility, language
 - `tags`: what the note is about, across folders — lower case, no `#`:
@@ -154,8 +237,28 @@ styles, iframes and forms are removed.
   only) or `PUBLIC` (anyone with the link, and search engines).
 - `language`: the language the note is written in (`en`, `uk` or `cs`). A
   version in another language is set_translation's, not a new note.
+- A note tagged `template` is a template for new notes (list_notes with
+  `#template` lists them): the app fills in `{{date}}` and `{{title}}` and
+  carries its folder and tags over, without `template`.
 
 ## Finding notes
 list_notes' `query`: words in any order (a word also finds the words it
 begins), `"a quoted phrase"`, `#tag` and `status:draft` as filters.
+
+## Changing a note
+- For anything short of a rewrite, use edit_note: it sends only the change,
+  and cannot drop the parts of the note you did not mean to touch.
+  - `edits`: exact replacements, `{old_text, new_text}`, made in order. Each
+    old_text must occur exactly once: copy it from get_note, white space and
+    line breaks included, with enough around it to be unique. If one matches
+    0 or several times nothing is changed, and the error says which.
+  - `section` with `replace_section`: everything under a heading rewritten,
+    the heading kept. `section` is the heading's text or its anchor.
+  - `append`: text added at the end of `section`, or of the note — a log, a
+    journal. A list item after a list item continues the list.
+- get_note with `section` reads one section; update_note's `content` replaces
+  the whole text, for a rewrite.
+- History: every change keeps the state it replaced, attributed to whoever
+  made it and to your API token. list_revisions lists a note's, get_revision
+  reads one, restore_revision puts it back — and can be undone in its turn.
 """

@@ -1,23 +1,31 @@
 <script setup lang="ts">
 // The top bar, Forma's: a sticky strip of frosted glass over the page's wash.
 // Left, the mark and the name (home) and, on small screens, the button that
-// opens the navigation. Right, "New note" and the account chip for somebody
-// signed in, or "Log in" — which goes straight to Google and back here.
+// opens the navigation. Right, the quick switcher's button (Ctrl/⌘ K for a
+// keyboard; this is the way in on a phone), "New note" and the account chip
+// for somebody signed in, or "Log in" — which goes straight to Google and
+// back here.
 import { computed, ref } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 
 import { useAuth } from "../composables/useAuth";
+import { useExport } from "../composables/useExport";
+import { useQuickSwitcher } from "../composables/useQuickSwitcher";
 import { useSidebar } from "../composables/useSidebar";
 import { useVault } from "../composables/useVault";
 import { t } from "../lib/i18n";
 import ApiTokens from "./ApiTokens.vue";
 import BrandMark from "./BrandMark.vue";
 import LanguagePicker from "./LanguagePicker.vue";
+import PalettePicker from "./PalettePicker.vue";
 
 const { user, loggedIn, logout, signIn } = useAuth();
 const route = useRoute();
 const { refreshVault } = useVault();
 const { toggle: toggleSidebar } = useSidebar();
+const { show: showPalette } = useQuickSwitcher();
+const { exportAll } = useExport();
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 const tokensOpen = ref(false);
 
@@ -47,6 +55,8 @@ const userMenuItems = computed(() => [
         tokensOpen.value = true;
       },
     },
+    // Every note this account may read, as a zip of Markdown files.
+    { label: t("export.all"), icon: "i-lucide-folder-down", onSelect: exportAll },
   ],
   [
     {
@@ -79,6 +89,11 @@ const userMenuItems = computed(() => [
 
       <div class="flex-1" />
 
+      <UTooltip :text="t('switcher.open')" :kbds="[isMac ? 'meta' : 'ctrl', 'k']">
+        <UButton icon="i-lucide-search" variant="ghost" color="neutral" :aria-label="t('switcher.open')" @click="showPalette" />
+      </UTooltip>
+
+      <PalettePicker />
       <LanguagePicker />
 
       <template v-if="loggedIn">

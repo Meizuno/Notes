@@ -14,9 +14,12 @@ from notes.vault.api.dependencies import (
     get_language,
     get_list_backlinks_use_case,
     get_list_notes_use_case,
+    get_list_revisions_use_case,
     get_read_note_use_case,
     get_read_related_use_case,
+    get_read_revision_use_case,
     get_read_tree_use_case,
+    get_restore_revision_use_case,
     get_save_translation_use_case,
     get_update_note_use_case,
 )
@@ -28,6 +31,8 @@ from notes.vault.api.schemas import (
     NoteCreate,
     NoteResponse,
     NoteUpdate,
+    RevisionResponse,
+    RevisionSummaryResponse,
     TranslationBody,
     tree_json,
     visibility_of,
@@ -40,8 +45,20 @@ from notes.vault.use_cases.list_backlinks import (
     ListBacklinksUseCase,
 )
 from notes.vault.use_cases.list_notes import ListNotesCommand, ListNotesUseCase
+from notes.vault.use_cases.list_revisions import (
+    ListRevisionsCommand,
+    ListRevisionsUseCase,
+)
 from notes.vault.use_cases.read_note import ReadNoteCommand, ReadNoteUseCase
+from notes.vault.use_cases.read_revision import (
+    ReadRevisionCommand,
+    ReadRevisionUseCase,
+)
 from notes.vault.use_cases.read_tree import ReadTreeCommand, ReadTreeUseCase
+from notes.vault.use_cases.restore_revision import (
+    RestoreRevisionCommand,
+    RestoreRevisionUseCase,
+)
 from notes.vault.use_cases.tags import ReadRelatedCommand, ReadRelatedUseCase
 from notes.vault.use_cases.translate_note import (
     DeleteTranslationCommand,
@@ -275,3 +292,54 @@ async def delete_note(
 ) -> DeletedResponse:
     deleted = await delete.execute(DeleteNoteCommand(viewer=signed_in(viewer), key=key))
     return DeletedResponse(deleted=deleted)
+
+
+# ── History ──────────────────────────────────────────────────────────────────
+# Only for whoever may edit the note: 401 without a session, 404 for a note
+# the viewer may not edit — one they cannot see, and one they can read but
+# not change (another user's PRIVATE note shared by link), as PUT answers.
+
+
+@router.get("/{key}/revisions")
+async def list_revisions(
+    key: str,
+    lang: Annotated[LanguageName | None, Query()] = None,
+    viewer: str | None = Depends(get_viewer),
+    revisions: ListRevisionsUseCase = Depends(get_list_revisions_use_case),
+) -> list[RevisionSummaryResponse]:
+    """One version's history, newest first: `?lang=` names it — the note as
+    written when it is the note's own language or absent, its version in
+    that language otherwise, a deleted one included. Never the cookie: a
+    history is asked for by version, not by preference."""
+    user = signed_in(viewer)
+    found = await revisions.execute(ListRevisionsCommand(user, key, lang))
+    return [RevisionSummaryResponse.from_domain(revision, user) for revision in found]
+
+
+@router.get("/{key}/revisions/{revision}")
+async def read_revision(
+    key: str,
+    revision: int,
+    viewer: str | None = Depends(get_viewer),
+    read: ReadRevisionUseCase = Depends(get_read_revision_use_case),
+) -> RevisionResponse:
+    """One kept state in full; 404 when it is not this note's."""
+    user = signed_in(viewer)
+    found = await read.execute(ReadRevisionCommand(user, key, revision))
+    return RevisionResponse.from_revision(found, user)
+
+
+@router.post("/{key}/revisions/{revision}/restore")
+async def restore_revision(
+    key: str,
+    revision: int,
+    viewer: str | None = Depends(get_viewer),
+    restore: RestoreRevisionUseCase = Depends(get_restore_revision_use_case),
+) -> NoteResponse:
+    """Puts the state back and answers with the note in that version, as PUT
+    does. What it replaces is kept in the history first, so this can be
+    undone; visibility and sharing stay as they are now."""
+    note = await restore.execute(
+        RestoreRevisionCommand(viewer=signed_in(viewer), key=key, revision=revision)
+    )
+    return NoteResponse.from_domain(note)

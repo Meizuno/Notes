@@ -9,6 +9,8 @@ from fastapi import APIRouter, FastAPI
 from notes.auth.api.cookies import SessionCookies, SessionCookieWriter
 from notes.auth.api.router import router as auth_router
 from notes.auth.repositories import JwtAccessTokens, forget_spent_sessions
+from notes.files.api.router import router as files_router
+from notes.files.repositories import sweep_orphan_files
 from notes.mcp.api.endpoint import session_manager
 from notes.mcp.api.router import router as mcp_router
 from notes.prompts.api.router import router as prompts_router
@@ -76,6 +78,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     swept = await forget_spent_sessions(app.state.pool)
     if swept:
         logger.info("sessions_swept", refresh=swept)
+    # Uploads no note has used for a week (files/models.py, ORPHAN_GRACE).
+    # At boot and on each upload: there is nothing here that runs on a clock.
+    files_swept = await sweep_orphan_files(app.state.pool)
+    if files_swept:
+        logger.info("files_swept", files=files_swept)
 
     # One verifier for the process: it remembers what it has verified.
     app.state.access_tokens = JwtAccessTokens(settings.jwt_secret, settings.access_ttl)
@@ -142,6 +149,7 @@ def create_app() -> FastAPI:
     api.include_router(prompts_router)
     api.include_router(token_router)
     api.include_router(mcp_router)
+    api.include_router(files_router)
     app.include_router(api)
 
     app.include_router(seo_router)

@@ -13,19 +13,27 @@ head, [id].vue's note head. index.html marks the replaceable parts:
     <div id="app"><!--notes:app--></div>     the mount point
 """
 
-from collections.abc import Iterable, Sequence
+import re
+from collections.abc import Callable, Iterable, Sequence
 from html import escape
 from typing import Final
 
 import nh3
 from markdown_it import MarkdownIt
 from markdown_it.renderer import RendererHTML
+from markdown_it.rules_core import StateCore
+from markdown_it.rules_inline import StateInline
 from markdown_it.token import Token
 from markdown_it.utils import EnvType, OptionsDict
+from mdit_py_plugins.dollarmath import dollarmath_plugin
+from mdit_py_plugins.footnote import footnote_plugin
 from starlette.requests import Request
 
+from notes.files.models import FILES_PATH
+from notes.shared.callouts import read_callout
 from notes.shared.charts import Chart, is_chart_info, parse_chart
 from notes.shared.diagrams import Diagram, is_mermaid_info, read_diagram
+from notes.shared.formulas import read_inline_math
 from notes.shared.text import iso
 from notes.vault.models import Note, NoteSummary, Visibility
 
@@ -138,7 +146,9 @@ def note_head(note: Note, origin: str) -> str:
                 '<link rel="alternate" hreflang="x-default"'
                 f' href="{_attr(canonical)}">'
             )
-    return "\n    ".join(tags + _site_wide(origin))
+    # The note's own picture when it has one, else the site's.
+    picture = _note_picture(note.content, origin)
+    return "\n    ".join(tags + (picture or _site_wide(origin)))
 
 
 def version_url(note: Note, canonical: str, language: str) -> str:
@@ -202,12 +212,202 @@ def _fence(
     return self.fence(tokens, idx, options, env)
 
 
+# ── Footnotes, callouts and math ─────────────────────────────────────────────
+#
+# What the client draws on top of GitHub's Markdown, given to a crawler as
+# plain HTML that the allowlist below already lets through:
+#
+# - footnotes (mdit-py-plugins): a reference is its number, raised; the
+#   notes are a list at the end, under a rule, in the client's order — as
+#   referred to, then any never referred to. No ids or links between them:
+#   the allowlist keeps no id, and a crawler reads the list where it is.
+# - a callout (shared/callouts.py) is the quote it is written as, its type
+#   a bold label at its start: "**Tip:** title". A fold is open.
+# - math (shared/formulas.py, by the client's rules; mdit-py-plugins finds
+#   the $$ blocks) is its TeX as code — the words a search engine can index.
+#   KaTeX is the client's, and markdown-it has no MathML of its own.
+
+
+def _footnote_ref(
+    self: RendererHTML,
+    tokens: Sequence[Token],
+    idx: int,
+    options: OptionsDict,
+    env: EnvType,
+) -> str:
+    return f"<sup>{tokens[idx].meta['id'] + 1}</sup>"
+
+
+def _nothing(
+    self: RendererHTML,
+    tokens: Sequence[Token],
+    idx: int,
+    options: OptionsDict,
+    env: EnvType,
+) -> str:
+    return ""
+
+
+def _fixed(html: str) -> Callable[..., str]:
+    """A rule that always writes the same HTML."""
+
+    def render(
+        self: RendererHTML,
+        tokens: Sequence[Token],
+        idx: int,
+        options: OptionsDict,
+        env: EnvType,
+    ) -> str:
+        return html
+
+    return render
+
+
+def _code(
+    self: RendererHTML,
+    tokens: Sequence[Token],
+    idx: int,
+    options: OptionsDict,
+    env: EnvType,
+) -> str:
+    return f"<code>{escape(tokens[idx].content)}</code>"
+
+
+def _code_block(
+    self: RendererHTML,
+    tokens: Sequence[Token],
+    idx: int,
+    options: OptionsDict,
+    env: EnvType,
+) -> str:
+    return f"<pre><code>{escape(tokens[idx].content.strip())}</code></pre>\n"
+
+
+def _footnote_labels(state: StateCore) -> None:
+    """Match footnote labels case aside, as the client does: the definitions'
+    are folded once they are read, a reference's as it is (_footnote_ref_rule).
+    """
+    data = state.env.get("footnotes")
+    if not data:
+        return
+    data["refs"] = {key.lower(): number for key, number in data["refs"].items()}
+    for token in state.tokens:
+        if token.type == "footnote_reference_open":
+            token.meta["label"] = token.meta["label"].lower()
+
+
+def _footnote_ref_rule(state: StateInline, silent: bool) -> bool:
+    """`[^label]` to a footnote the note defines: the plugin's rule, its label
+    matched in lower case."""
+    found = re.match(r"\[\^([^\s\]]+)\]", state.src[state.pos : state.posMax])
+    data = state.env.get("footnotes")
+    if found is None or not data:
+        return False
+    label = found[1].lower()
+    if f":{label}" not in data["refs"]:
+        return False
+    if not silent:
+        number = data["refs"][f":{label}"]
+        if number < 0:
+            number = len(data["list"])
+            data["list"][number] = {"label": label, "count": 0}
+            data["refs"][f":{label}"] = number
+        token = state.push("footnote_ref", "", 0)
+        token.meta = {"id": number, "subId": data["list"][number]["count"]}
+        token.meta["label"] = label
+        data["list"][number]["count"] += 1
+    state.pos += found.end()
+    return True
+
+
+def _unused_footnotes(state: StateCore) -> None:
+    """List the footnotes nothing refers to as well, after the others — the
+    plugin leaves them out; the client lists them."""
+    data = state.env.get("footnotes")
+    if not data:
+        return
+    for key, number in data["refs"].items():
+        if number < 0:
+            data["refs"][key] = len(data["list"])
+            data["list"][len(data["list"])] = {"label": key[1:], "count": 0}
+
+
+def _callout_markers(state: StateCore) -> None:
+    """Take a callout's marker line out of its quote's first paragraph,
+    before that is read as inline Markdown; its title stays."""
+    tokens = state.tokens
+    for i, token in enumerate(tokens[:-2]):
+        if token.type != "blockquote_open" or tokens[i + 1].type != "paragraph_open":
+            continue
+        inline = tokens[i + 2]
+        callout = read_callout(inline.content)
+        if callout is None:
+            continue
+        rest = inline.content[callout.length :]
+        inline.content = "\n".join(part for part in (callout.title, rest) if part)
+        inline.meta = {**inline.meta, "callout": callout.label}
+
+
+def _callout_labels(state: StateCore) -> None:
+    """Put a callout's type at the start of its first paragraph, in bold."""
+    for token in state.tokens:
+        label = token.meta.get("callout") if token.type == "inline" else None
+        if not label:
+            continue
+        opening = Token("strong_open", "strong", 1)
+        text = Token("text", "", 0)
+        text.content = f"{label}:"
+        closing = Token("strong_close", "strong", -1)
+        after = Token("text", "", 0)
+        after.content = " " if token.content else ""
+        token.children = [opening, text, closing, after, *(token.children or [])]
+
+
+def _inline_math(state: StateInline, silent: bool) -> bool:
+    """`$…$` and `$$…$$` by the client's rules (shared/formulas.py), in
+    place of the plugin's, which read a price differently."""
+    found = read_inline_math(state.src[state.pos :])
+    if found is None:
+        return False
+    if not silent:
+        token = state.push(
+            "math_inline_double" if found.display else "math_inline", "math", 0
+        )
+        token.content = found.tex
+        token.markup = "$$" if found.display else "$"
+    state.pos += len(found.raw)
+    return True
+
+
 def _markdown() -> MarkdownIt:
     # CommonMark plus the two GFM extensions markdown-it carries (tables and
-    # strikethrough). Raw HTML is let through to the sanitizer, which is the
-    # one place that decides what survives — as on the client.
+    # strikethrough), and what the client draws on top: footnotes, callouts
+    # and math. Raw HTML is let through to the sanitizer, which is the one
+    # place that decides what survives — as on the client.
     md = MarkdownIt("commonmark", {"html": True}).enable(["table", "strikethrough"])
     md.add_render_rule("fence", _fence)
+
+    footnote_plugin(md, inline=False)
+    md.core.ruler.after("block", "footnote_labels", _footnote_labels)
+    md.inline.ruler.at("footnote_ref", _footnote_ref_rule)
+    md.core.ruler.before("footnote_tail", "unused_footnotes", _unused_footnotes)
+    md.add_render_rule("footnote_ref", _footnote_ref)
+    md.add_render_rule("footnote_anchor", _nothing)
+    md.add_render_rule("footnote_block_open", _fixed("<hr>\n<ol>\n"))
+    md.add_render_rule("footnote_block_close", _fixed("</ol>\n"))
+    md.add_render_rule("footnote_open", _fixed("<li>"))
+    md.add_render_rule("footnote_close", _fixed("</li>\n"))
+
+    md.core.ruler.before("inline", "callout_markers", _callout_markers)
+    md.core.ruler.after("inline", "callout_labels", _callout_labels)
+
+    dollarmath_plugin(
+        md, allow_labels=False, allow_blank_lines=False, double_inline=True
+    )
+    md.inline.ruler.at("math_inline", _inline_math)
+    md.add_render_rule("math_inline", _code)
+    md.add_render_rule("math_inline_double", _code)
+    md.add_render_rule("math_block", _code_block)
     return md
 
 
@@ -217,7 +417,8 @@ _MARKDOWN: Final = _markdown()
 # applies: no script, style, iframe, object, embed, form or inputs, base,
 # meta or link; no on* attributes (none are allowed at all); only http(s),
 # mailto and relative URLs. A pasted image is a data: URL and so is dropped
-# here — this copy is for crawlers, which do not need it. A table may have a
+# here — this copy is for crawlers, which do not need it; an uploaded one
+# (/api/files/<id>) is kept, at the site's address. A table may have a
 # caption: a chart's title is one.
 _TAGS: Final = frozenset(
     {
@@ -239,7 +440,7 @@ _ATTRIBUTES: Final = {
 _URL_SCHEMES: Final = frozenset({"http", "https", "mailto"})
 
 
-def sanitize(html: str) -> str:
+def sanitize(html: str, origin: str = "") -> str:
     return nh3.clean(
         html,
         tags=set(_TAGS),
@@ -247,18 +448,66 @@ def sanitize(html: str) -> str:
         url_schemes=set(_URL_SCHEMES),
         link_rel="noopener noreferrer",
         strip_comments=True,
+        attribute_filter=_absolute_files(origin),
     )
 
 
-def render_markdown(content: str) -> str:
-    """A note's markdown as HTML that is safe to put in the page."""
-    return sanitize(_MARKDOWN.render(content))
+def _absolute_files(origin: str) -> Callable[[str, str, str], str | None]:
+    """An uploaded image, `/api/files/<id>` in the note, at the site's
+    origin in the page — a Markdown image and an <img> alike. The note keeps
+    the path alone, so its text is the same wherever the app is served."""
+
+    def absolute(element: str, attribute: str, value: str) -> str | None:
+        uploaded = element == "img" and attribute == "src"
+        if origin and uploaded and value.startswith(FILES_PATH):
+            return f"{origin}{value}"
+        return value
+
+    return absolute
 
 
-def prerender(note: Note) -> str:
+def first_image(content: str) -> tuple[str, str] | None:
+    """The first picture a note shows that a link preview could fetch — an
+    uploaded one, or one at an http(s) address; never a data: URI — as its
+    address and alt text. Read as Markdown, so code is not a picture."""
+    for block in _MARKDOWN.parse(content):
+        for token in block.children or ():
+            if token.type != "image":
+                continue
+            src = str(token.attrGet("src") or "")
+            if src.startswith((FILES_PATH, "https://", "http://")):
+                return src, token.content
+    return None
+
+
+def _note_picture(content: str, origin: str) -> list[str]:
+    """og:image for a note that shows a picture, in place of the site's own
+    — absolute, as an og:image must be, so an uploaded one needs the origin."""
+    found = first_image(content)
+    if found is None:
+        return []
+    src, alt = found
+    if src.startswith(FILES_PATH):
+        if not origin:
+            return []
+        src = f"{origin}{src}"
+    tags = [f'<meta property="og:image" content="{_attr(src)}">']
+    if alt.strip():
+        tags.append(f'<meta property="og:image:alt" content="{_attr(alt.strip())}">')
+    tags.append('<meta name="twitter:card" content="summary_large_image">')
+    return tags
+
+
+def render_markdown(content: str, origin: str = "") -> str:
+    """A note's markdown as HTML that is safe to put in the page. With the
+    site's origin, an uploaded image's root-absolute path is made absolute."""
+    return sanitize(_MARKDOWN.render(content), origin)
+
+
+def prerender(note: Note, origin: str = "") -> str:
     """What goes inside the mount point for a crawler: the title and the
     note, sanitized. The client replaces it when it mounts."""
-    body = render_markdown(note.content)
+    body = render_markdown(note.content, origin)
     title = escape(note.title)
     return f'<article lang="{note.language}"><h1>{title}</h1>{body}</article>'
 

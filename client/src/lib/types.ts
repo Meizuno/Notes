@@ -206,3 +206,61 @@ export interface MintedToken {
   token: string;
   pat: ApiToken;
 }
+
+/** How a change was made: in the app, or through a personal API token (MCP, ai-chat). */
+export type RevisionVia = "web" | "token";
+
+/**
+ * One row of GET /api/notes/{key}/revisions, newest first: a state of one
+ * version of a note that a change replaced. `created_at` is when that change
+ * was made, `author` who made it (null when the vault does not know them).
+ */
+export interface RevisionSummary {
+  id: number;
+  /** The language the state was in. */
+  language: Language;
+  /** A state of the note as written; false for a version in another language. */
+  original: boolean;
+  created_at: string;
+  author: string | null;
+  /** The change was the reader's own. */
+  yours: boolean;
+  via: RevisionVia;
+  /** The API token's name, when `via` is "token". */
+  token: string | null;
+  title: string;
+  /** The text's length, in characters. */
+  size: number;
+}
+
+/**
+ * GET /api/notes/{key}/revisions/{id}: the row and the state itself. The
+ * folder, tags, status, visibility and sharing are the note's, kept with a
+ * state of the note as written; null in a translation's.
+ */
+export interface Revision extends RevisionSummary {
+  description: string | null;
+  content: string;
+  folder: string | null;
+  tags: string[] | null;
+  status: NoteStatus | null;
+  visibility: Visibility | null;
+  is_shared: boolean | null;
+}
+
+/**
+ * POST /api/files: an image uploaded into a note. `url` and `markdown` are
+ * root-absolute (`/api/files/<id>`), the same wherever the app is served;
+ * the renderer puts the app's base in front (lib/prose.ts).
+ */
+export interface UploadedFile {
+  id: string;
+  url: string;
+  /** `![alt](/api/files/<id>)`, the alt text from the file's name. */
+  markdown: string;
+  /** What the file's bytes say it is, never what the browser declared. */
+  mime: string;
+  size: number;
+  width: number | null;
+  height: number | null;
+}

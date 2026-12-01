@@ -67,20 +67,34 @@ export function grammarOf(info: string | null | undefined): string | null {
 /** Highlight one block: the inner HTML of its <code> (one span.line per line). */
 export type Highlight = (code: string, info: string | null | undefined) => string;
 
-const THEMES = { light: "github-light", dark: "github-dark" } as const;
+// Every token carries a colour per palette and mode (`--shiki-<key>`), and
+// main.css picks the pair the palette asks for — switching palettes needs no
+// second pass. The calm palette's Rosé Pine is the plain light/dark pair;
+// classic keeps GitHub's themes.
+const THEMES = {
+  light: "rose-pine-dawn",
+  dark: "rose-pine-moon",
+  "classic-light": "github-light",
+  "classic-dark": "github-dark",
+} as const;
+
+/** The class on a highlighted block's wrapper, as Shiki itself would set it. */
+export const SHIKI_CLASS = `shiki shiki-themes ${Object.values(THEMES).join(" ")}`;
 
 let core: Promise<HighlighterCore> | null = null;
 
 function highlighter(): Promise<HighlighterCore> {
   core ??= (async () => {
-    const [{ createHighlighterCore }, { createJavaScriptRegexEngine }, light, dark] = await Promise.all([
+    const [{ createHighlighterCore }, { createJavaScriptRegexEngine }, ...themes] = await Promise.all([
       import("shiki/core"),
       import("shiki/engine/javascript"),
+      import("shiki/themes/rose-pine-dawn.mjs"),
+      import("shiki/themes/rose-pine-moon.mjs"),
       import("shiki/themes/github-light.mjs"),
       import("shiki/themes/github-dark.mjs"),
     ]);
     return createHighlighterCore({
-      themes: [light.default, dark.default],
+      themes: themes.map((theme) => theme.default),
       langs: [],
       engine: createJavaScriptRegexEngine(),
     });

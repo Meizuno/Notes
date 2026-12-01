@@ -394,3 +394,50 @@ class TestTagsInTheHead:
         head = _head((await spa.get("/tagged")).text)
         assert '<meta property="article:tag" content="ddd">' in head
         assert '<meta property="article:tag" content="messaging">' in head
+
+
+async def _a_file(pool) -> str:
+    """An uploaded picture, as POST /api/files leaves one."""
+    file_id: str = await pool.fetchval(
+        "INSERT INTO files (user_id, mime, size, sha256, data)"
+        " VALUES ('seed-user', 'image/png', 4, 'ab', '\\x89504e47'::bytea)"
+        " RETURNING id::text"
+    )
+    return file_id
+
+
+class TestPicturesForCrawlers:
+    async def test_an_uploaded_picture_is_absolute_and_the_notes_og_image(
+        self, spa, pool
+    ):
+        file_id = await _a_file(pool)
+        await add_note(
+            pool,
+            slug="pics",
+            visibility="PUBLIC",
+            is_shared=True,
+            content=f"Intro.\n\n![The vault & me](/api/files/{file_id})",
+        )
+        html = (await spa.get("/pics")).text
+        url = f"{SITE}/api/files/{file_id}"
+        assert f'<img src="{url}" alt="The vault &amp; me">' in html
+        head = _head(html)
+        assert f'<meta property="og:image" content="{url}">' in head
+        assert '<meta property="og:image:alt" content="The vault &amp; me">' in head
+        assert '<meta name="twitter:card" content="summary_large_image">' in head
+        assert "og-image.png" not in head
+        # A crawler may fetch it: the note is public.
+        fetched = await spa.get(f"/api/files/{file_id}")
+        assert fetched.status_code == 200
+        assert fetched.headers["cache-control"].startswith("public")
+
+    async def test_a_note_without_one_keeps_the_sites_picture(self, spa, pool):
+        await add_note(
+            pool,
+            slug="pasted",
+            visibility="PUBLIC",
+            is_shared=True,
+            content="![image](data:image/png;base64,AAAA)",
+        )
+        head = _head((await spa.get("/pasted")).text)
+        assert f'<meta property="og:image" content="{SITE}/og-image.png">' in head

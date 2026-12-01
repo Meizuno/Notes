@@ -8,8 +8,9 @@ from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from starlette.responses import Response
 from starlette.types import Receive, Scope, Send
 
-from notes.auth.api.security import get_caller
-from notes.mcp.server import USER_KEY, OpenVault, build_server
+from notes.auth.api.security import get_principal
+from notes.auth.models import Principal
+from notes.mcp.server import TOKEN_KEY, USER_KEY, OpenVault, build_server
 from notes.mcp.tools import VaultTools
 from notes.shared.api.metrics import Metrics
 from notes.shared.api.middleware import MAX_BODY
@@ -17,9 +18,13 @@ from notes.shared.database import borrowed
 from notes.vault.repositories import SqlNoteRepository
 from notes.vault.use_cases.create_note import CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteUseCase
+from notes.vault.use_cases.edit_note import EditNoteUseCase
 from notes.vault.use_cases.list_backlinks import ListBacklinksUseCase
 from notes.vault.use_cases.list_notes import ListNotesUseCase
+from notes.vault.use_cases.list_revisions import ListRevisionsUseCase
 from notes.vault.use_cases.read_note import ReadNoteUseCase
+from notes.vault.use_cases.read_revision import ReadRevisionUseCase
+from notes.vault.use_cases.restore_revision import RestoreRevisionUseCase
 from notes.vault.use_cases.tags import ListTagsUseCase
 from notes.vault.use_cases.translate_note import (
     DeleteTranslationUseCase,
@@ -48,6 +53,10 @@ def vault_opener(pool: asyncpg.Pool) -> OpenVault:
                 delete_translation=DeleteTranslationUseCase(notes),
                 list_tags=ListTagsUseCase(notes),
                 list_backlinks=ListBacklinksUseCase(notes),
+                edit_note=EditNoteUseCase(notes),
+                list_revisions=ListRevisionsUseCase(notes),
+                read_revision=ReadRevisionUseCase(notes),
+                restore_revision=RestoreRevisionUseCase(notes),
             )
 
     return open_vault
@@ -79,23 +88,30 @@ class _HandedToMcp(Response):
     request's own receive and send.
     """
 
-    def __init__(self, manager: StreamableHTTPSessionManager, user_id: str) -> None:
+    def __init__(
+        self, manager: StreamableHTTPSessionManager, principal: Principal
+    ) -> None:
         super().__init__()
         self._manager = manager
-        self._user_id = user_id
+        self._principal = principal
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        scope.setdefault("state", {})[USER_KEY] = self._user_id
+        state = scope.setdefault("state", {})
+        state[USER_KEY] = self._principal.user_id
+        state[TOKEN_KEY] = self._principal.token
         await self._manager.handle_request(scope, receive, send)
 
 
 @router.api_route("/mcp", methods=["GET", "POST", "DELETE"], include_in_schema=False)
-async def mcp(request: Request, user_id: str = Depends(get_caller)) -> Response:
+async def mcp(
+    request: Request, principal: Principal = Depends(get_principal)
+) -> Response:
     """MCP over Streamable HTTP, for ai-chat and any other MCP client.
 
     `Authorization: Bearer <api token>` (or a session) — every tool runs as
-    that user, never as a caller-asserted id. 401 without one, before the SDK
-    sees anything.
+    that user, never as a caller-asserted id, and every change it makes is
+    attributed in the note's history to that token, by name. 401 without
+    one, before the SDK sees anything.
     """
     manager = cast(StreamableHTTPSessionManager, request.app.state.mcp)
-    return _HandedToMcp(manager, user_id)
+    return _HandedToMcp(manager, principal)

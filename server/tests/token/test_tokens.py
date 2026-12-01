@@ -67,7 +67,8 @@ class TestUseCases:
             )
         )
         principals = TokenPrincipals(tokens)
-        assert await principals.resolve(live.raw) == ("u1", "dev@example.com")
+        # The token's name too: what a change made through it is put down to.
+        assert await principals.resolve(live.raw) == ("u1", "dev@example.com", "a")
         assert await principals.resolve("eyJ.a.session.jwt") is None
         clock.advance(timedelta(hours=2))
         assert await principals.resolve(expiring.raw) is None

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { useToast } from "@nuxt/ui/composables";
-import { computed, ref, watch } from "vue";
+import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import NoteBacklinks from "../components/NoteBacklinks.vue";
 import NoteContent from "../components/NoteContent.vue";
+import NoteExportMenu from "../components/NoteExportMenu.vue";
 import NoteForm from "../components/NoteForm.vue";
+import NoteGraph from "../components/NoteGraph.vue";
 import NoteToc from "../components/NoteToc.vue";
 import NoteTocMenu from "../components/NoteTocMenu.vue";
 import { useAuth } from "../composables/useAuth";
@@ -14,6 +16,7 @@ import { useNoteEditor } from "../composables/useNoteEditor";
 import { useSearch } from "../composables/useSearch";
 import { useSidebar } from "../composables/useSidebar";
 import { useToc } from "../composables/useToc";
+import { useVault } from "../composables/useVault";
 import { api } from "../lib/api";
 import { withBase } from "../lib/base";
 import { setHead, siteOrigin } from "../lib/head";
@@ -139,6 +142,15 @@ function showTag(tag: string) {
   searchTag(tag);
 }
 
+// A badge's tone, which the palette shows as a tinted chip or as its icon
+// alone (main.css, .kb-badge).
+const TONE = {
+  primary: "var(--ui-primary)",
+  success: "var(--ui-success)",
+  warning: "var(--ui-warning)",
+  neutral: "var(--ui-text-toned)",
+} as const;
+
 const STATUS_LOOK: Record<NoteStatus, { icon: string; color: "warning" | "success" | "neutral" }> = {
   draft: { icon: "i-lucide-pencil-line", color: "warning" },
   ready: { icon: "i-lucide-circle-check", color: "success" },
@@ -223,6 +235,24 @@ const layout = computed(() => {
 });
 
 const formattedDate = computed(() => (noteMeta.value ? formatInstant(noteMeta.value.updated_at) : ""));
+
+// The note's history, for whoever may edit it: fetched — panel, diff and all
+// — the first time it is opened, never before.
+const NoteHistory = defineAsyncComponent(() => import("../components/NoteHistory.vue"));
+const historyOpen = ref(false);
+const historyAsked = ref(false);
+function openHistory() {
+  historyAsked.value = true;
+  historyOpen.value = true;
+}
+const { refreshVault } = useVault();
+// A restore answers with the note as it now reads: shown at once, and the
+// sidebar told, as after a save — the title or the folder may be back.
+async function onRestored(note: Note) {
+  noteMeta.value = note;
+  applyHead(note);
+  await refreshVault();
+}
 
 // The folder path as a breadcrumb over the title.
 const crumbs = computed(() => noteMeta.value?.folder?.split("/").filter(Boolean) ?? []);
@@ -312,6 +342,7 @@ const tier = computed(() => {
                 :aria-label="t('note.copyLink')"
                 @click="copyLink"
               />
+              <NoteExportMenu :note="noteMeta" />
               <template v-if="loggedIn">
                 <UButton
                   icon="i-lucide-pencil"
@@ -321,27 +352,40 @@ const tier = computed(() => {
                   :loading="loadingEdit"
                   @click="startEdit(noteMeta)"
                 />
+                <UButton
+                  icon="i-lucide-history"
+                  variant="soft"
+                  color="neutral"
+                  :aria-label="t('history.open')"
+                  :title="t('history.open')"
+                  @click="openHistory"
+                />
                 <UButton icon="i-lucide-trash-2" variant="soft" color="error" :aria-label="t('note.delete')" @click="deleteNote" />
               </template>
             </div>
           </div>
 
           <div class="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-muted">
+            <!-- Coloured by the palette (main.css, .kb-badge): a tint of
+                 their tone in the classic one, grey with the tone in the icon
+                 alone in the calm ones. -->
             <UBadge
               v-if="tier"
               :icon="tier.icon"
               :label="tier.label"
-              :color="tier.color"
+              color="neutral"
               variant="soft"
-              class="font-bold"
+              class="kb-badge font-bold"
+              :style="{ '--kb-tone': TONE[tier.color] }"
             />
             <UBadge
               v-if="noteMeta.status"
               :icon="STATUS_LOOK[noteMeta.status].icon"
               :label="t(`status.${noteMeta.status}`)"
-              :color="STATUS_LOOK[noteMeta.status].color"
+              color="neutral"
               variant="soft"
-              class="font-bold"
+              class="kb-badge font-bold"
+              :style="{ '--kb-tone': TONE[STATUS_LOOK[noteMeta.status].color] }"
             />
             <UBadge
               v-if="noteMeta.is_shared && noteMeta.visibility !== 'PUBLIC'"
@@ -368,11 +412,11 @@ const tier = computed(() => {
               :key="tag"
               role="listitem"
               size="xs"
-              color="primary"
-              variant="subtle"
+              color="neutral"
+              variant="ghost"
               :label="`#${tag}`"
               :title="t('tags.show', { tag })"
-              class="rounded-(--radius-chip) font-bold"
+              class="kb-tag rounded-(--radius-chip) font-bold"
               @click="showTag(tag)"
             />
           </div>
@@ -440,6 +484,9 @@ const tier = computed(() => {
         </div>
 
         <NoteBacklinks v-if="backlinks.length" :items="backlinks" class="mt-4 sm:mt-5" />
+        <NoteGraph :note="noteMeta" :backlinks="backlinks" class="mt-4 sm:mt-5" />
+
+        <NoteHistory v-if="historyAsked" v-model:open="historyOpen" :note="noteMeta" @restored="onRestored" />
 
         <!-- Notes on the same subjects, wherever they are filed. -->
         <section v-if="related.length" class="surface mt-5 px-5 py-4 sm:px-9" :aria-label="t('related.heading')">

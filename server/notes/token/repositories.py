@@ -80,13 +80,13 @@ class SqlTokenRepository:
                AND u.id = t.user_id
                AND t.revoked_at IS NULL
                AND (t.expires_at IS NULL OR t.expires_at > now())
-            RETURNING t.user_id, u.email
+            RETURNING t.user_id, u.email, t.name
             """,
             token_hash,
         )
         if row is None:
             return None
-        return TokenOwner(user_id=row["user_id"], email=row["email"])
+        return TokenOwner(user_id=row["user_id"], email=row["email"], name=row["name"])
 
 
 class TokenPrincipals:
@@ -94,17 +94,17 @@ class TokenPrincipals:
 
     The prefix check comes first and costs nothing: a session token looks
     nothing like an API token, so there is no reason to hash it or ask the
-    database about it. Speaks primitives — (user id, e-mail) — so the auth
-    module never has to know this one's types.
+    database about it. Speaks primitives — (user id, e-mail, token name) — so
+    the auth module never has to know this one's types.
     """
 
     def __init__(self, tokens: TokenRepository) -> None:
         self._tokens = tokens
 
-    async def resolve(self, raw: str) -> tuple[str, str] | None:
+    async def resolve(self, raw: str) -> tuple[str, str, str] | None:
         if not is_api_token(raw):
             return None
         owner = await self._tokens.resolve(hash_token(raw))
         if owner is None:
             return None
-        return owner.user_id, owner.email
+        return owner.user_id, owner.email, owner.name

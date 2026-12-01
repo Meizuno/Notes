@@ -16,8 +16,9 @@ def is_api_token(raw: str) -> bool:
 class ApiToken:
     """A token somebody minted so ai-chat can reach their notes.
 
-    It stands for its owner on /api/mcp and /api/prompts/notes — nowhere
-    else, and never for minting or revoking tokens. No scopes: those two
+    It stands for its owner on /api/mcp, /api/prompts/notes and image uploads
+    (POST /api/files) — nowhere else, and never for minting or revoking
+    tokens. No scopes: those two
     endpoints are the whole of what a token is for. The raw value is never
     stored, only its sha256, so this can be listed without being usable.
     """
@@ -41,8 +42,9 @@ class ApiToken:
 
 @dataclass(frozen=True)
 class TokenOwner:
-    """Who a presented token turns out to be: the id it acts as, and the
-    address the allow-list is asked about."""
+    """Who a presented token turns out to be: the id it acts as, the
+    address the allow-list is asked about, and the token's own name."""
 
     user_id: str
     email: str
+    name: str = ""

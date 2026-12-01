@@ -19,6 +19,11 @@ const en = {
   language: {
     label: "Language",
   },
+  palette: {
+    title: "Colours",
+    classic: { label: "Classic", hint: "As the app first was: white cards, a bright violet, colourful charts and code." },
+    calm: { label: "Recommended", hint: "Warm paper, a muted violet and quiet accents, made for long reading." },
+  },
   // A language as a sentence says it: "not in Ukrainian yet".
   languageIn: {
     en: "in English",
@@ -157,6 +162,11 @@ const en = {
       task: "Checklist",
       chart: "Chart",
       diagram: "Diagram",
+      image: "Image",
+      footnote: "Footnote",
+      callout: "Callout",
+      math: "Formula",
+      insert: "Insert",
     },
     // What a formatting button types when nothing is selected.
     sample: {
@@ -169,6 +179,18 @@ const en = {
       // The statements of a new flowchart, under its "flowchart LR" line: the
       // node texts and link labels are words, the rest is Mermaid's syntax.
       diagram: "  A[Idea] --> B{Worth it?}\n  B -->|yes| C[Write it]\n  B -->|no| D[Let it go]",
+      // A new footnote's text, at the end of the note; a new callout's.
+      footnote: "Source",
+      callout: "Worth knowing.",
+    },
+    // Images pasted, dropped or chosen with the Image button: uploaded, and
+    // shown in the text by a placeholder until they are.
+    image: {
+      uploading: "Uploading {name}…",
+      failed: "Couldn't upload {name}",
+      tooLarge: "An image can be at most 10 MB.",
+      unsupported: "Only PNG, JPEG, GIF, WebP and AVIF images can be added.",
+      drop: "Drop images here to add them",
     },
   },
   tokens: {
@@ -297,6 +319,148 @@ const en = {
   code: {
     copy: "Copy code",
     copied: "Copied",
+  },
+  // A note's history (NoteHistory.vue): how a version read before each
+  // change, compared with now, and put back.
+  history: {
+    open: "History",
+    title: "History",
+    description: "How this note read before each change, newest first.",
+    descriptionVersion: "How the version {language} read before each change, newest first.",
+    empty: "No earlier versions yet. Every change keeps here how the note read before it.",
+    failed: "The history could not be loaded.",
+    notAllowed: "Only whoever may edit this note can see its history.",
+    retry: "Try again",
+    you: "you",
+    someone: "Someone",
+    changedBy: "Changed by {who}",
+    tokenTitle: "Changed through the API token “{token}”",
+    size: { one: "{n} character", other: "{n} characters" } as Plural,
+    pick: "Pick a version to compare it with the note as it is now.",
+    detail: "As it read before the change on {when}",
+    legendOld: "This version",
+    legendNow: "Now",
+    same: "The text is the same as now.",
+    unchanged: { one: "{n} unchanged line", other: "{n} unchanged lines" } as Plural,
+    fields: {
+      title: "Title",
+      description: "Description",
+      folder: "Folder",
+      tags: "Tags",
+      status: "Status",
+      visibility: "Visibility",
+    },
+    none: "none",
+    notRestored: "stays as it is",
+    restore: "Restore",
+    restoreTitle: "Restore this version?",
+    restoreDescription:
+      "The note goes back to how it read before the change on {when}. What it says now is kept in its history, so this can be undone. Who may read it stays as it is.",
+    restored: "Version restored",
+    restoreFailed: "It could not be restored",
+    back: "All versions",
+  },
+  // The `[[` list in the editor: a note to link to, found by its title.
+  linkSuggest: {
+    label: "Notes to link to",
+    headingsIn: "Headings in “{title}”",
+    loading: "Loading…",
+    noMatch: "No note has a title like that.",
+    noHeadings: "No heading matches.",
+    move: "move",
+    link: "insert the link",
+    close: "close",
+  },
+  // The quick switcher (Ctrl/⌘ K): notes, their text, and the app's actions.
+  switcher: {
+    open: "Search and commands",
+    title: "Quick switcher",
+    description: "Go to a note, or do something.",
+    placeholder: "Go to a note, or type a command…",
+    recent: "Recently opened",
+    notes: "Notes",
+    content: "In the text",
+    actions: "Actions",
+    newNote: "New note",
+    home: "Go to the graph",
+    theme: "Theme",
+    darkTheme: "Switch to the dark theme",
+    lightTheme: "Switch to the light theme",
+    empty: "Nothing found.",
+    move: "move",
+    choose: "open",
+    close: "close",
+  },
+  // What a new note starts from. A starter's title and text are filled in
+  // when it is used: {{date}}, {{time}} and {{title}} stay as they are here,
+  // in every language.
+  templates: {
+    label: "Template",
+    search: "Find a template…",
+    blank: "Blank",
+    replaceTitle: "Replace what you wrote?",
+    replaceDescription: "The template's text takes the place of the text in the editor.",
+    replace: "Replace",
+    failed: "That template could not be opened.",
+    builtin: {
+      meeting: {
+        name: "Meeting notes",
+        title: "Meeting {{date}}",
+        content: "**When:** {{date}} {{time}}\n**Who:** \n\n## Agenda\n\n1. \n\n## Notes\n\n## Decisions\n\n- \n\n## Action items\n\n- [ ] \n",
+      },
+      decision: {
+        name: "Decision record (ADR)",
+        title: "",
+        content: "**Status:** proposed · **Date:** {{date}}\n\n## Context\n\nWhat is the situation, and what forces are at play?\n\n## Decision\n\nWhat we will do, said plainly.\n\n## Consequences\n\nWhat becomes easier, what becomes harder, and what we will watch.\n\n## Alternatives considered\n\n- \n",
+      },
+      howto: {
+        name: "How-to",
+        title: "",
+        content: "What this gets done, in a sentence.\n\n## Before you start\n\n- \n\n## Steps\n\n1. \n2. \n3. \n\n## Check that it worked\n\n## If something goes wrong\n\n- \n",
+      },
+      daily: {
+        name: "Daily log",
+        title: "Log {{date}}",
+        content: "## Done\n\n- \n\n## Doing\n\n- [ ] \n\n## Blocked by\n\n- \n\n## Learned\n\n- \n",
+      },
+      reading: {
+        name: "Reading notes",
+        title: "",
+        content: "**Source:** \n**Author:** \n**Read:** {{date}}\n\n## In a paragraph\n\n## Key ideas\n\n- \n\n## Quotes\n\n> \n\n## What I will do with it\n\n- \n",
+      },
+    },
+  },
+  // The small graph under a note: the notes it links to and from.
+  localGraph: {
+    title: "Graph",
+    count: { one: "{n} note", other: "{n} notes" } as Plural,
+  },
+  // Taking notes out: one as a file, the page on paper, a folder as a zip.
+  export: {
+    menu: "More actions",
+    markdown: "Download as Markdown",
+    print: "Print / PDF",
+    folder: "Export folder",
+    all: "Export all notes",
+  },
+  // The list of a note's footnotes at its end (lib/footnotes.ts), and the
+  // words a screen reader says for a reference and its way back.
+  footnotes: {
+    title: "Footnotes",
+    ref: "Footnote {n}",
+    back: "Back to reference {n}",
+  },
+  // A callout's title when it has none of its own (lib/callouts.ts). The
+  // markers it is written with — [!NOTE], [!TIP]… — are its syntax.
+  callout: {
+    note: "Note",
+    tip: "Tip",
+    important: "Important",
+    warning: "Warning",
+    caution: "Caution",
+  },
+  math: {
+    error: "This formula can't be read",
   },
 };
 

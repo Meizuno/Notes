@@ -4,7 +4,7 @@ import type { Token } from "marked";
 
 import { drawChart } from "../chart";
 import { CHART_ERRORS, fillText } from "../chart-spec";
-import { loadHighlight, type Highlight } from "../highlight";
+import { loadHighlight, SHIKI_CLASS, type Highlight } from "../highlight";
 import {
   codeInfos,
   hasChart,
@@ -239,17 +239,18 @@ describe("code blocks", () => {
     expect(host.querySelector("b")).toBeNull();
   });
 
-  it("are coloured by Shiki with both themes as variables", () => {
+  it("are coloured by Shiki with every palette's themes as variables", () => {
     const host = dom("```ts\nconst answer: number = 42;\n```", { highlight });
     const wrap = host.querySelector("div")!;
-    expect(wrap.classList.contains("shiki")).toBe(true);
-    expect(wrap.classList.contains("github-light")).toBe(true);
-    expect(wrap.classList.contains("github-dark")).toBe(true);
+    // The wrapper says what Shiki would: lib/highlight.ts's themes, all of them.
+    expect([...wrap.classList].filter((c) => !PROSE.preWrap.split(" ").includes(c)).join(" ")).toBe(SHIKI_CLASS);
     const spans = Array.from(host.querySelectorAll("code span[style]"));
     expect(spans.length).toBeGreaterThan(1);
     const style = spans[0]!.getAttribute("style") ?? "";
-    expect(style).toContain("--shiki-light:");
-    expect(style).toContain("--shiki-dark:");
+    // One colour per palette and mode, which main.css chooses between.
+    for (const key of ["light", "dark", "classic-light", "classic-dark"]) {
+      expect(style).toContain(`--shiki-${key}:`);
+    }
     expect(host.querySelector("pre")!.textContent).toBe("const answer: number = 42;");
   });
 
@@ -736,5 +737,34 @@ describe("mermaid blocks", () => {
     expect(edited[0]!.key).toBe(drawn[0]!.key);
     expect(edited[1]!.key).not.toBe(drawn[1]!.key);
     expect(edited[1]!.html).toContain(">went<");
+  });
+});
+
+describe("an uploaded image", () => {
+  const url = "/api/files/0b7f6c1e-1d2a-4b9e-9a51-6c1e2f3a4b5c";
+
+  it("keeps its root-absolute address, written as Markdown or as HTML", () => {
+    // Nothing new is let through for it: a relative address always passed.
+    const host = dom(`![Shot](${url})\n\n<img src="${url}" alt="raw">`);
+    const images = Array.from(host.querySelectorAll("img"));
+    expect(images.map((i) => i.getAttribute("src"))).toEqual([url, url]);
+    expect(images[0]!.alt).toBe("Shot");
+    expect(images[0]!.className).toBe(PROSE.img);
+    const sanitized = sanitize(`<img src="${url}">`);
+    expect(sanitized.querySelector("img")!.getAttribute("src")).toBe(url);
+  });
+
+  it("while it uploads, shows its placeholder's words and fetches nothing", () => {
+    const host = dom("![Uploading <b>shot</b>.png…](uploading:k3x9q2-1)");
+    expect(host.querySelector("img")).toBeNull();
+    const box = host.querySelector("span.kb-uploading")!;
+    expect(box.textContent).toBe("Uploading <b>shot</b>.png…");
+    expect(box.querySelector("b")).toBeNull();
+    expect(box.className).toBe(`kb-uploading ${PROSE.uploading}`);
+  });
+
+  it("still takes no script for an address", () => {
+    const host = dom('<img src="javascript:alert(1)" alt="a"><img src="data:text/html,x" alt="b">');
+    expect(Array.from(host.querySelectorAll("img")).map((i) => i.getAttribute("src"))).toEqual([null, null]);
   });
 });

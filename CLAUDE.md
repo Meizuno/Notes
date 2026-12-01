@@ -35,7 +35,8 @@ compose.dev.yaml  Postgres + server (--reload) + Vite, for development
 
 In short:
 
-- Modules are `shared`, `auth`, `token`, `vault` (notes), `mcp` and `prompts`.
+- Modules are `shared`, `auth`, `token`, `vault` (notes), `files` (images
+  uploaded into notes), `mcp` and `prompts`.
   Each has models, ports, repositories, use_cases and `api/`, as in Forma.
 - **Who may read what is decided once,** in `vault/repositories.py`
   (`visible_to`). HTTP, MCP and the prompt endpoint all go through it. Never
@@ -47,8 +48,15 @@ In short:
   (`note_translations`). Which version a reader gets is the repository's
   decision, from `?lang=` or the `locale` cookie; see server/AGENTS.md,
   "Languages".
+- **An image is a file of its own** (`files/`, migration 000008), at
+  `/api/files/<id>`. Whoever may read a note naming it may read it — asked of
+  the vault (`NoteRepository.file_reach`, through `visible_to`), never decided
+  by the file. A note's text keeps the path base-free.
 - Sign-in is the app's own: Google only, limited to `NOTES_ALLOWED_EMAILS`.
   ai-chat uses personal API tokens (`notes_pat_…`) as `Authorization: Bearer`.
+- **Every write to a note keeps the state it replaced** (`note_revisions`,
+  migration 000007), inside the repository's writes, so no path can skip it;
+  only whoever may edit the note may read it. See server/AGENTS.md, "History".
 
 ## The client
 
@@ -71,6 +79,21 @@ In short:
   variables, and loads only for a note that has one (`useChart`,
   `useMermaid`). The server reads the same blocks for crawlers
   (`shared/charts.py`, `shared/diagrams.py`): change both sides together.
+- **Images are uploaded, never inlined:** paste, drop and the Image button go
+  through `useImageUpload` (a placeholder in the text until the server
+  answers). `useImagePaste` still folds an old note's `data:` images into
+  short placeholders while it is edited.
+- **Footnotes, callouts and math** are marked extensions:
+  `lib/footnotes.ts` (numbered once per note at lexing, so a slice — a fold,
+  a preview block — draws the note's numbers; the list is
+  `renderFootnotes`, after the last section), `lib/callouts.ts` (and
+  `CALLOUT_TYPES`, which `shared/callouts.py` mirrors) and
+  `lib/math-spec.ts` (pandoc's `$` rules; KaTeX's MathML is `lib/math.ts`,
+  loaded by `useMath` only for a note with math). A footnote's ids come from
+  a per-render scope, stamped with the render's nonce and set after the
+  sanitizer (`FOOTNOTE_ATTR`, `FOOTNOTE_ID` in `lib/sanitize.ts`). The
+  server reads them for crawlers in `shared/api/seo.py`
+  (`shared/callouts.py`, `shared/formulas.py`).
 - **Every word of the interface goes through `lib/i18n.ts`:** `t("key")`,
   `plural("key", n)` for a counted noun, `formatInstant` for a date. The
   catalogues are `locales/en.ts` (the shape), `uk.ts` and `cs.ts` (typed
@@ -78,16 +101,29 @@ In short:
   cookie, chosen in the header. Add a string to all three.
 - Use Nuxt UI components and Tailwind classes. There is no Nuxt here: no
   `useFetch`, `useState`, auto-imported `$fetch`, or `#app`.
-- **The look is the family's, Forma's, in violet, with quieter corners.** That
-  means Nunito, slate neutrals, `.surface` cards over the gradient wash, and
-  `font-black` titles. Corners come from four radius tokens in `main.css`
-  (`--radius-card`, `-box`, `-control`, `-chip`), used as
-  `rounded-(--radius-card)` so Nuxt UI's class merging replaces its own. The
-  theme lives in two places: the `ui:` block in `vite.config.ts` and the top
-  of `assets/main.css`. Markdown's look is the
+- **The look is the family's, Forma's, in a muted violet, with quieter corners,
+  on paper.** That means Nunito, stone neutrals, warm paper `.surface` cards
+  over a quiet wash, text a step off black (and off white in dark mode), and
+  `font-black` titles. Bright colour is kept for little: links lean towards
+  the text, chips are grey with a coloured icon, primary buttons are tints.
+  That is the default, "calm" palette: the reader can switch to "classic"
+  in the header (`lib/palette.ts` sets `html[data-palette]`). A colour
+  that differs between palettes is a custom property `main.css` defines per
+  palette (or a rule per palette there), never a class chosen in Vue — so new
+  UI that uses the theme's tokens follows every palette for free.
+  Corners come from four radius tokens in `main.css` (`--radius-card`, `-box`,
+  `-control`, `-chip`), used as `rounded-(--radius-card)` so Nuxt UI's class
+  merging replaces its own. The theme lives in two places: the `ui:` block in
+  `vite.config.ts` and the top of `assets/main.css`. Markdown's look is the
   `PROSE` table in `lib/prose.ts`. Reuse these; don't add one-off colours.
+- **A diff is text too.** The history panel compares a note's old state with
+  the current one through `lib/diff.ts` and builds it with text
+  interpolation; old states are as untrusted as the note.
 - `index.html` carries the markers the server's SEO module rewrites:
   `<!--notes:head-->…<!--/notes:head-->` and `<!--notes:app-->`. Keep them.
+- **Name icons in `.vue` files.** The icon bundle is gathered by scanning
+  components for `i-lucide-*`; a name that is only in a `.ts` file is not
+  bundled and is fetched from the Iconify API at runtime.
 
 ## Development
 

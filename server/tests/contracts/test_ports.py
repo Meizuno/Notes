@@ -25,6 +25,8 @@ from notes.auth.repositories import (
     SqlAccountRepository,
     SqlRefreshTokenRepository,
 )
+from notes.files.ports import FileRepository
+from notes.files.repositories import SqlFileRepository
 from notes.shared.adapters import SecretsRandomTokens, SystemClock
 from notes.shared.ports import Clock, Logger, RandomTokens
 from notes.token.ports import TokenRepository
@@ -52,6 +54,8 @@ IMPLEMENTATIONS: list[tuple[type, type]] = [
     (RandomTokens, SecretsRandomTokens),
     (RandomTokens, fakes.FakeRandomTokens),
     (Logger, fakes.FakeLogger),
+    (FileRepository, SqlFileRepository),
+    (FileRepository, fakes.FakeFileRepository),
 ]
 
 CASES = [

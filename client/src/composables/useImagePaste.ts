@@ -1,5 +1,8 @@
 import { nextTick, onMounted, onUnmounted, ref, watch, type Ref } from "vue";
 
+import type { UploadedFile } from "../lib/types";
+import { filesOf, useImageUpload } from "./useImageUpload";
+
 const PLACEHOLDER_RE = /!\[image]\(base64:#(\d+)\)/g;
 const FULL_RE = /!\[image]\(data:image\/[^)]+\)/g;
 
@@ -17,10 +20,25 @@ function getTextareaEl(ref: Readonly<Ref<TextareaHost | null>>): HTMLTextAreaEle
   return comp.textareaRef ?? comp.$el?.querySelector("textarea") ?? null;
 }
 
-// Pasted screenshots are stored in the note as data: URIs. Shown verbatim they
-// would bury the text under kilobytes of base64, so the editor shows a short
-// `![image](base64:#N)` placeholder and swaps the data back in on every edit.
-export function useImagePaste(content: Ref<string>, textareaRef: Readonly<Ref<TextareaHost | null>>) {
+export interface ImagePasteOptions {
+  /** Says an image did not make it into the note, and why. */
+  onError: (file: File, reason: string) => void;
+  /** The upload; POST /api/files unless a test says otherwise. */
+  upload?: (file: File) => Promise<UploadedFile>;
+}
+
+// Images pasted or dropped into the editor are uploaded (useImageUpload) and
+// the note shows them by their /api/files/ path.
+//
+// Notes written before uploads carry pasted screenshots as data: URIs. Shown
+// verbatim they would bury the text under kilobytes of base64, so the editor
+// shows a short `![image](base64:#N)` placeholder for each and swaps the data
+// back in on every edit.
+export function useImagePaste(
+  content: Ref<string>,
+  textareaRef: Readonly<Ref<TextareaHost | null>>,
+  opts: ImagePasteOptions,
+) {
   const images = ref<Map<number, string>>(new Map());
   let nextId = 0;
 
@@ -53,59 +71,75 @@ export function useImagePaste(content: Ref<string>, textareaRef: Readonly<Ref<Te
     content.value = restoreImages(val);
   });
 
+  const { add, uploading } = useImageUpload({
+    text: displayContent,
+    textarea: () => getTextareaEl(textareaRef),
+    onError: opts.onError,
+    upload: opts.upload,
+  });
+
+  // A file is being dragged over the text: the form shows where it will go.
+  const dragging = ref(false);
+  const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+
   function onPaste(e: ClipboardEvent) {
-    const items = e.clipboardData?.items;
-    if (!items) return;
-
-    for (const item of items) {
-      if (!item.type.startsWith("image/")) continue;
-      const file = item.getAsFile();
-      if (!file) continue;
-
-      e.preventDefault();
-      const reader = new FileReader();
-      reader.onload = () => {
-        const base64 = reader.result as string;
-        const id = nextId++;
-        images.value.set(id, base64);
-        const placeholder = `\n![image](base64:#${id})\n`;
-
-        const el = getTextareaEl(textareaRef);
-        if (el) {
-          const start = el.selectionStart;
-          const end = el.selectionEnd;
-          displayContent.value =
-            displayContent.value.slice(0, start) + placeholder + displayContent.value.slice(end);
-          void nextTick(() => {
-            const pos = start + placeholder.length;
-            el.setSelectionRange(pos, pos);
-            el.focus();
-          });
-        } else {
-          displayContent.value += placeholder;
-        }
-      };
-      reader.readAsDataURL(file);
-      return;
-    }
+    const files = filesOf(e.clipboardData).filter((file) => file.type.startsWith("image/"));
+    if (!files.length) return;
+    e.preventDefault();
+    void add(files);
   }
+
+  function onDragOver(e: DragEvent) {
+    if (!carriesFiles(e)) return;
+    // Taken, or the browser opens the file in place of the app.
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    dragging.value = true;
+  }
+
+  function onDragLeave() {
+    dragging.value = false;
+  }
+
+  function onDrop(e: DragEvent) {
+    dragging.value = false;
+    const files = filesOf(e.dataTransfer);
+    // Dropped text is the textarea's own business.
+    if (!files.length) return;
+    e.preventDefault();
+    void add(files);
+  }
+
+  const listeners = [
+    ["paste", onPaste],
+    ["dragover", onDragOver],
+    ["dragleave", onDragLeave],
+    ["drop", onDrop],
+  ] as const;
 
   // Watch for the textarea to appear (may be behind v-if)
   let currentEl: HTMLTextAreaElement | null = null;
 
+  function listen(el: HTMLTextAreaElement, on: boolean) {
+    for (const [name, handler] of listeners) {
+      if (on) el.addEventListener(name, handler as EventListener);
+      else el.removeEventListener(name, handler as EventListener);
+    }
+  }
+
   function attach() {
     const el = getTextareaEl(textareaRef);
     if (el === currentEl) return;
-    if (currentEl) currentEl.removeEventListener("paste", onPaste);
+    if (currentEl) listen(currentEl, false);
     currentEl = el;
-    if (el) el.addEventListener("paste", onPaste);
+    if (el) listen(el, true);
   }
 
   watch(textareaRef, attach, { flush: "post" });
   onMounted(() => nextTick(attach));
   onUnmounted(() => {
-    if (currentEl) currentEl.removeEventListener("paste", onPaste);
+    if (currentEl) listen(currentEl, false);
   });
 
-  return { displayContent };
+  return { displayContent, dragging, uploading, addImages: add };
 }

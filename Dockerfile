@@ -37,7 +37,8 @@ RUN --mount=from=server,source=/install,target=/install \
 COPY server/notes ./notes
 RUN python -m compileall -q notes
 COPY server/migrations ./migrations
-# The operator scripts: import_sso_users.py runs once at the cut-over from the SSO.
+# The operator scripts: import_sso_users.py runs once at the cut-over from the
+# SSO; extract_images.py moves pasted data: images out of notes into files.
 COPY server/scripts ./scripts
 COPY --from=client /client/dist ./dist
 

@@ -17,16 +17,54 @@
   --radius-chip: 0.375rem; /* tags, badges, list rows, menu items */
 }
 
-/* ───── The family look ────────────────────────────────────────────
-   Forma's shell, in Notes' own hue: a soft gradient wash behind
-   everything, white cards with a long faint shadow on it, slate text.
-   The wash leans violet → blue → rose where Forma's leans emerald →
-   blue → sand. Dark mode follows the OS (index.html sets `.dark`). */
+/* ───── The family look, on paper ───────────────────────────────────
+   Forma's shell — a soft wash behind everything, cards with a long faint
+   shadow on it — made calm to read on: warm paper instead of white, stone
+   text a step below black (the neutrals are stone, vite.config.ts), and
+   the violet muted, so the accent marks things without shouting. Each
+   colour below overrides Nuxt UI's token of the same name. Dark mode
+   follows the OS (index.html sets `.dark`): warm graphite, text a step
+   below white.
+
+   This is the "calm" palette, the default. The reader may pick "classic"
+   in the header instead (lib/palette.ts sets `html[data-palette]`): it
+   redefines these same properties under "Palettes" below, and the few
+   colours that are not a property — code, charts, chips, the primary
+   button — have their own rules per palette further down. */
 :root {
-  --app-backdrop: linear-gradient(165deg, #efe9fd 0%, #edf2fb 50%, #fbeef4 100%);
+  /* A desk a step deeper than the paper on it, so a card reads as a sheet
+     laid on it; the wash still leans a little warm at its ends. */
+  --app-backdrop: linear-gradient(165deg, #ede8df 0%, #ebe8e2 50%, #eee8e2 100%);
   /* What shows past an overscroll, the wash's last colour. */
-  --app-surface: #f8eef3;
-  --app-card-shadow: 0 1px 2px rgb(30 60 90 / 0.04), 0 22px 40px -28px rgb(30 60 90 / 0.4);
+  --app-surface: #ece7e1;
+  /* A hairline gives a sheet its edge; the long faint shadow, its lift. */
+  --app-card-shadow: 0 0 0 1px rgb(70 55 35 / 0.07), 0 1px 2px rgb(60 50 40 / 0.05),
+    0 22px 40px -28px rgb(60 50 40 / 0.35);
+  --ui-bg: #fffdf9;
+  --ui-bg-muted: #f8f5f0;
+  --ui-bg-elevated: #f3efe8;
+  --ui-bg-accented: #e9e4db;
+  --ui-border: #e7e1d8;
+  --ui-border-accented: #d8d1c6;
+  /* Stone's greys warmed a touch, and the reading text half a step darker
+     than stone-700: crisp on the paper, still not black. */
+  --ui-text-dimmed: #a69d93;
+  --ui-text-muted: #776d63;
+  --ui-text-toned: #564e46;
+  --ui-text: #39342f;
+  --ui-text-highlighted: #1c1814;
+  /* violet-600's hue at less chroma: quiet on paper, white text on it reads. */
+  --ui-primary: oklch(55% 0.15 293);
+  /* A link: the violet leaning towards the text, medium weight (prose.ts). */
+  --kb-link: color-mix(in oklab, var(--ui-primary) 78%, var(--ui-text));
+  --kb-link-weight: 500;
+  /* List markers and a quote's rule: grey, so the text leads. */
+  --kb-marker: var(--ui-text-dimmed);
+  --kb-quote-rule: var(--ui-border-accented);
+  /* <mark>: a highlighter's amber wash rather than #ff0, over the text's
+     own colour. */
+  --kb-mark: #fdecc8;
+  --kb-mark-fg: currentColor;
   /* The sticky header, which sticky asides and full-height panes measure from. */
   --app-header: calc(3.5rem + 1px);
   /* The whole rem scale grows a little with the viewport, from 15px on a
@@ -37,9 +75,144 @@
   font-size: clamp(15px, 14.25px + 0.2vw, 16px);
 }
 .dark {
+  --app-backdrop: linear-gradient(165deg, #1a1816 0%, #171615 50%, #1a1717 100%);
+  --app-surface: #161514;
+  --app-card-shadow: none;
+  --ui-bg: #1f1d1b;
+  --ui-bg-muted: #262422;
+  --ui-bg-elevated: #2a2826;
+  --ui-bg-accented: #3a3632;
+  --ui-border: #33302d;
+  --ui-border-accented: #45413d;
+  --ui-text-dimmed: #78716c;
+  --ui-text-muted: #a39d96;
+  --ui-text-toned: #c2bcb5;
+  --ui-text: #d6d1cb;
+  --ui-text-highlighted: #f2eee9;
+  --ui-primary: oklch(77% 0.1 293);
+  --kb-mark: rgb(234 179 8 / 0.22);
+}
+
+/* ───── Palettes ─────────────────────────────────────────────────────
+   "classic": the app as it first was — Nuxt UI's own tokens over slate
+   greys, white cards on a violet → blue → rose wash, the violet at full
+   strength, links bold in it, <mark> the browser's yellow. */
+html[data-palette="classic"] {
+  --ui-color-neutral-50: oklch(98.4% 0.003 247.858);
+  --ui-color-neutral-100: oklch(96.8% 0.007 247.896);
+  --ui-color-neutral-200: oklch(92.9% 0.013 255.508);
+  --ui-color-neutral-300: oklch(86.9% 0.022 252.894);
+  --ui-color-neutral-400: oklch(70.4% 0.04 256.788);
+  --ui-color-neutral-500: oklch(55.4% 0.046 257.417);
+  --ui-color-neutral-600: oklch(44.6% 0.043 257.281);
+  --ui-color-neutral-700: oklch(37.2% 0.044 257.287);
+  --ui-color-neutral-800: oklch(27.9% 0.041 260.031);
+  --ui-color-neutral-900: oklch(20.8% 0.042 265.755);
+  --ui-color-neutral-950: oklch(12.9% 0.042 264.695);
+  --app-backdrop: linear-gradient(165deg, #efe9fd 0%, #edf2fb 50%, #fbeef4 100%);
+  --app-surface: #f8eef3;
+  --app-card-shadow: 0 1px 2px rgb(30 60 90 / 0.04), 0 22px 40px -28px rgb(30 60 90 / 0.4);
+  --ui-bg: #fff;
+  --ui-bg-muted: var(--ui-color-neutral-50);
+  --ui-bg-elevated: var(--ui-color-neutral-100);
+  --ui-bg-accented: var(--ui-color-neutral-200);
+  --ui-text-dimmed: var(--ui-color-neutral-400);
+  --ui-text-muted: var(--ui-color-neutral-500);
+  --ui-text-toned: var(--ui-color-neutral-600);
+  --ui-text: var(--ui-color-neutral-700);
+  --ui-text-highlighted: var(--ui-color-neutral-900);
+  --ui-border: var(--ui-color-neutral-200);
+  --ui-border-accented: var(--ui-color-neutral-300);
+  --ui-primary: var(--ui-color-primary-500);
+  --kb-link: var(--ui-primary);
+  --kb-link-weight: 600;
+  --kb-marker: var(--ui-primary);
+  --kb-quote-rule: color-mix(in oklab, var(--ui-primary) 60%, transparent);
+  --kb-mark: #ff0;
+  --kb-mark-fg: #000;
+}
+html[data-palette="classic"].dark {
   --app-backdrop: linear-gradient(165deg, #130f22 0%, #0b1220 50%, #1a0f18 100%);
   --app-surface: #120d16;
-  --app-card-shadow: none;
+  --ui-bg: var(--ui-color-neutral-900);
+  --ui-bg-muted: var(--ui-color-neutral-800);
+  --ui-bg-elevated: var(--ui-color-neutral-800);
+  --ui-border: var(--ui-color-neutral-800);
+  --ui-border-accented: var(--ui-color-neutral-700);
+  --ui-bg-accented: var(--ui-color-neutral-700);
+  --ui-text-dimmed: var(--ui-color-neutral-500);
+  --ui-text-muted: var(--ui-color-neutral-400);
+  --ui-text-toned: var(--ui-color-neutral-300);
+  --ui-text: var(--ui-color-neutral-200);
+  --ui-text-highlighted: #fff;
+  --ui-primary: var(--ui-color-primary-400);
+}
+
+/* ───── A note's tags and badges, and the primary button ──────────────
+   Colours a palette sets on an element rather than in a property. Calm
+   keeps them grey or a tint; classic gives them the violet. */
+/* A tag under a note's title (NotePage, .kb-tag): a slip of the paper,
+   with its hairline, on the desk around the note; violet in classic. */
+.kb-tag {
+  background: var(--ui-bg);
+  color: var(--ui-text-toned);
+  box-shadow: inset 0 0 0 1px var(--ui-border-accented);
+}
+.kb-tag:hover {
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text-highlighted);
+}
+html[data-palette="classic"] .kb-tag {
+  background: color-mix(in oklab, var(--ui-primary) 10%, transparent);
+  color: var(--ui-primary);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ui-primary) 25%, transparent);
+}
+html[data-palette="classic"] .kb-tag:hover {
+  background: color-mix(in oklab, var(--ui-primary) 15%, transparent);
+}
+/* Visibility and status (NotePage, .kb-badge, its tone in --kb-tone): the
+   paper faintly tinted by the tone, edged in it, the words leaning towards
+   it and the icon in it — each told apart at a glance, none loud; in
+   classic, a plain tint of the tone. */
+.kb-badge {
+  background: color-mix(in oklab, var(--kb-tone) 9%, var(--ui-bg));
+  color: color-mix(in oklab, var(--kb-tone) 45%, var(--ui-text-highlighted));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--kb-tone) 24%, transparent);
+}
+.kb-badge svg {
+  color: var(--kb-tone);
+}
+html[data-palette="classic"] .kb-badge {
+  background: color-mix(in oklab, var(--kb-tone) 10%, transparent);
+  color: var(--kb-tone);
+  box-shadow: none;
+}
+/* A primary button (vite.config.ts gives every solid primary one the
+   class): a tint of the violet with its text in it — one quiet accent next
+   to the text being read — or in classic the solid violet with its glow. */
+.kb-btn-primary,
+.kb-btn-primary:disabled,
+.kb-btn-primary[aria-disabled="true"] {
+  background: color-mix(in oklab, var(--ui-primary) 14%, transparent);
+  color: var(--ui-primary);
+}
+.kb-btn-primary:hover,
+.kb-btn-primary:active,
+.kb-btn-primary:focus-visible {
+  background: color-mix(in oklab, var(--ui-primary) 20%, transparent);
+}
+html[data-palette="classic"] .kb-btn-primary {
+  background: var(--ui-primary);
+  color: var(--ui-text-inverted);
+  box-shadow: 0 8px 18px -10px rgb(139 92 246 / 0.9);
+}
+html[data-palette="classic"] .kb-btn-primary:hover,
+html[data-palette="classic"] .kb-btn-primary:active,
+html[data-palette="classic"] .kb-btn-primary:focus-visible {
+  background: color-mix(in oklab, var(--ui-primary) 75%, transparent);
+}
+html[data-palette="classic"].dark .kb-btn-primary {
+  box-shadow: none;
 }
 
 html {
@@ -294,10 +467,11 @@ p {
   background: rgb(148 163 184 / 0.06);     /* slate-400 / 6% — dark */
 }
 
-/* ───── Code blocks: Shiki's two themes ─────────────────────────────
-   Tokens carry both colours as custom properties (`defaultColor:
-   false`, as MDC rendered them); the page's mode picks one. Same rules
-   MDC emitted next to every highlighted block. */
+/* ───── Code blocks: Shiki's themes ─────────────────────────────────
+   Tokens carry a colour per palette and mode as custom properties
+   (`defaultColor: false`, as MDC rendered them; lib/highlight.ts); the
+   palette and the page's mode pick one. Calm's Rosé Pine is the plain
+   light/dark pair. */
 .shiki span {
   color: var(--shiki-light);
   background: var(--shiki-light-bg);
@@ -312,29 +486,77 @@ p {
   font-weight: var(--shiki-dark-font-weight);
   text-decoration: var(--shiki-dark-text-decoration);
 }
+html[data-palette="classic"] .shiki span {
+  color: var(--shiki-classic-light);
+  background: var(--shiki-classic-light-bg);
+  font-style: var(--shiki-classic-light-font-style);
+  font-weight: var(--shiki-classic-light-font-weight);
+  text-decoration: var(--shiki-classic-light-text-decoration);
+}
+html[data-palette="classic"].dark .shiki span {
+  color: var(--shiki-classic-dark);
+  background: var(--shiki-classic-dark-bg);
+  font-style: var(--shiki-classic-dark-font-style);
+  font-weight: var(--shiki-classic-dark-font-weight);
+  text-decoration: var(--shiki-classic-dark-text-decoration);
+}
 
 /* ───── Charts (src/lib/chart.ts) ───────────────────────────────────
-   The series colours, in the order a chart hands them out: the primary
-   violet first, then hues of the theme's own palette, ordered so that
-   neighbours stay far apart in OKLab — under simulated protanopia and
-   deuteranopia too — in both modes, and so that the first three are all
-   mutually distinct (a scatter puts any two side by side). Dark mode
-   takes its own steps: amber and lime one darker, which would otherwise
-   outshine the rest on the dark card. Nuxt UI's --ui-chart-* would not
-   do: its third colour is violet, the primary's own. The status
-   colours (green, yellow, red, blue) are not used — a series is never
-   "the error". The fallbacks are Tailwind's values, as in Nuxt UI's. */
+   The series colours, in the order a chart hands them out: violet first,
+   then amber, sky, green, magenta and red — hues far apart, so neighbours
+   and any two in a scatter stay distinct, but at moderate chroma, so a
+   chart sits on the paper as quietly as the text around it. Dark mode
+   lifts each a step, for the graphite card. Nuxt UI's --ui-chart-* would
+   not do: its third colour is violet, the primary's own. The status
+   colours are not used — a series is never "the error". */
 :root {
-  --kb-chart-1: var(--ui-color-primary-500, var(--color-violet-500, oklch(60.6% 0.25 292.717)));
-  --kb-chart-2: var(--color-amber-500, oklch(76.9% 0.188 70.08));
-  --kb-chart-3: var(--color-sky-500, oklch(68.5% 0.169 237.323));
-  --kb-chart-4: var(--color-lime-500, oklch(76.8% 0.233 130.85));
-  --kb-chart-5: var(--color-fuchsia-500, oklch(66.7% 0.295 322.15));
-  --kb-chart-6: var(--color-rose-600, oklch(58.6% 0.253 17.585));
+  --kb-chart-1: oklch(60% 0.13 293);
+  --kb-chart-2: oklch(74% 0.1 70);
+  --kb-chart-3: oklch(66% 0.09 237);
+  --kb-chart-4: oklch(70% 0.1 140);
+  --kb-chart-5: oklch(63% 0.11 330);
+  --kb-chart-6: oklch(60% 0.11 22);
 }
 .dark {
-  --kb-chart-2: var(--color-amber-600, oklch(66.6% 0.179 58.318));
-  --kb-chart-4: var(--color-lime-600, oklch(64.8% 0.2 131.684));
+  --kb-chart-1: oklch(72% 0.11 293);
+  --kb-chart-2: oklch(78% 0.09 75);
+  --kb-chart-3: oklch(74% 0.08 237);
+  --kb-chart-4: oklch(76% 0.09 140);
+  --kb-chart-5: oklch(72% 0.1 330);
+  --kb-chart-6: oklch(70% 0.1 22);
+}
+/* Classic: the theme's own hues at full strength, ordered so neighbours
+   stay far apart in OKLab — under protanopia and deuteranopia too; in
+   dark mode amber and lime a step darker, lest they outshine the rest. */
+html[data-palette="classic"] {
+  --kb-chart-1: var(--ui-color-primary-500, oklch(60.6% 0.25 292.717));
+  --kb-chart-2: oklch(76.9% 0.188 70.08);
+  --kb-chart-3: oklch(68.5% 0.169 237.323);
+  --kb-chart-4: oklch(76.8% 0.233 130.85);
+  --kb-chart-5: oklch(66.7% 0.295 322.15);
+  --kb-chart-6: oklch(58.6% 0.253 17.585);
+}
+html[data-palette="classic"].dark {
+  --kb-chart-2: oklch(66.6% 0.179 58.318);
+  --kb-chart-4: oklch(64.8% 0.2 131.684);
+}
+
+/* ───── Graphs (components/ForceGraph.vue) ──────────────────────────
+   A top-level folder's hue in the home graph and in a note's own graph
+   (lib/graph-colors.ts): the charts' series, which are far apart and suit
+   both modes, and two mixes of them for a vault with more folders than
+   that. Notes at the root are the neutral. Restyle these, not the graphs. */
+:root,
+.dark {
+  --kb-graph-1: var(--kb-chart-2);
+  --kb-graph-2: var(--kb-chart-3);
+  --kb-graph-3: var(--kb-chart-4);
+  --kb-graph-4: var(--kb-chart-5);
+  --kb-graph-5: var(--kb-chart-6);
+  --kb-graph-6: var(--kb-chart-1);
+  --kb-graph-7: color-mix(in oklab, var(--kb-chart-3) 55%, var(--kb-chart-4));
+  --kb-graph-8: color-mix(in oklab, var(--kb-chart-2) 50%, var(--kb-chart-6));
+  --kb-graph-root: var(--ui-text-muted);
 }
 
 /* ───── Diagrams (src/lib/mermaid.ts) ───────────────────────────────
@@ -349,6 +571,46 @@ p {
   --kb-diagram-tint: color-mix(in oklab, var(--ui-primary) 8%, var(--ui-bg));
   --kb-diagram-tint-strong: color-mix(in oklab, var(--ui-primary) 18%, var(--ui-bg));
   --kb-diagram-border: color-mix(in oklab, var(--ui-primary) 55%, var(--ui-bg));
+}
+
+/* ───── Callouts (src/lib/callouts.ts) ──────────────────────────────
+   A foldable callout is a <details>; its chevron turns up while it is
+   open. A rule here rather than a Tailwind variant: the selector would
+   have to sit in a class attribute, and "]>" there is a pattern the
+   sanitizer removes an attribute for. Only the summary's own chevron
+   turns, not those of callouts folded inside it. */
+.kb-callout[open] > summary > .kb-callout-chevron {
+  transform: rotate(180deg);
+}
+
+/* ───── Math (src/lib/math.ts) ──────────────────────────────────────
+   KaTeX's MathML, laid out by the browser itself (MathML Core), in the
+   system's math font where it has a well-known one. Preflight's
+   `* { padding: 0 }` takes away the spacing the browser's own stylesheet
+   gives the cells of a matrix and the sides of a fraction; it is put back.
+   MathML Core reads neither columnalign nor columnspacing, so the two
+   tables KaTeX writes most are read here: `aligned` ("right left …", no
+   space between its columns) and `cases` ("left"). */
+.prose math {
+  font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", "Noto Sans Math", math;
+}
+.prose math mtd {
+  padding: 0.5ex 0.4em;
+}
+.prose math mfrac {
+  padding-inline: 1px;
+}
+.prose math mtable[columnspacing="0em"] > mtr > mtd {
+  padding-inline: 0;
+}
+.prose math mtable[columnalign^="left"] > mtr > mtd {
+  text-align: left;
+}
+.prose math mtable[columnalign^="right left"] > mtr > mtd:nth-child(odd) {
+  text-align: right;
+}
+.prose math mtable[columnalign^="right left"] > mtr > mtd:nth-child(even) {
+  text-align: left;
 }
 
 /* The copy button on a code block shows a check for a moment after a
@@ -378,4 +640,153 @@ p {
 }
 @media (prefers-reduced-motion: reduce) {
   [data-slot="listWithChildren"] { animation: none; }
+}
+
+/* ───── Print, and "Save as PDF" ────────────────────────────────────
+   A note on paper is the note: no header, sidebar or buttons, every
+   folded section open, light colours whatever the theme on screen,
+   charts and diagrams kept, code wrapped rather than cut off at the
+   margin. The "Print / PDF" action (NoteExportMenu) is window.print();
+   lib/print.ts also takes the `dark` class off and opens a note's
+   <details> for as long as the browser prints, which CSS cannot. The
+   light theme is said again here for a print nothing announces (a
+   headless browser's PDF): Nuxt UI's tokens as its light theme sets
+   them, on white, and the app's own — under html[data-palette], so they
+   outrank each palette's own dark colours (lib/palette.ts). */
+@media print {
+  @page {
+    margin: 16mm 14mm;
+  }
+  html[data-palette].dark {
+    color-scheme: light;
+    --ui-primary: var(--ui-color-primary-500);
+    --ui-success: var(--ui-color-success-500);
+    --ui-info: var(--ui-color-info-500);
+    --ui-warning: var(--ui-color-warning-500);
+    --ui-error: var(--ui-color-error-500);
+    --ui-text-dimmed: var(--ui-color-neutral-400);
+    --ui-text-muted: var(--ui-color-neutral-500);
+    --ui-text-toned: var(--ui-color-neutral-600);
+    --ui-text: var(--ui-color-neutral-700);
+    --ui-text-highlighted: var(--ui-color-neutral-900);
+    --ui-text-inverted: #fff;
+    --ui-bg: #fff;
+    --ui-bg-muted: var(--ui-color-neutral-50);
+    --ui-bg-elevated: var(--ui-color-neutral-100);
+    --ui-bg-accented: var(--ui-color-neutral-200);
+    --ui-bg-inverted: var(--ui-color-neutral-900);
+    --ui-border: var(--ui-color-neutral-200);
+    --ui-border-muted: var(--ui-color-neutral-200);
+    --ui-border-accented: var(--ui-color-neutral-300);
+    --ui-border-inverted: var(--ui-color-neutral-900);
+    --kb-chart-2: var(--color-amber-500, oklch(76.9% 0.188 70.08));
+    --kb-chart-4: var(--color-lime-500, oklch(76.8% 0.233 130.85));
+  }
+  html[data-palette].dark .shiki span {
+    color: var(--shiki-light);
+    background: var(--shiki-light-bg);
+    font-style: var(--shiki-light-font-style);
+    font-weight: var(--shiki-light-font-weight);
+    text-decoration: var(--shiki-light-text-decoration);
+  }
+  .dark .prose-grid-table > tbody > tr:nth-child(even) > * {
+    background: color-mix(in oklab, var(--ui-text-muted) 6%, transparent);
+  }
+
+  /* The paper itself, not the wash or a card's tint; a note's colours and
+     fills — a chart's, a diagram's, a code block's — printed as drawn.
+     index.html writes the theme's color-scheme onto <html>, and Nuxt UI
+     its own onto <body>, hence the !important; Canvas is the light
+     scheme's own paper colour. */
+  html,
+  body {
+    color-scheme: light !important;
+  }
+  html,
+  body {
+    background: Canvas !important;
+  }
+  .surface {
+    background: transparent !important;
+  }
+  body::before {
+    display: none;
+  }
+  .prose {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Only the note: the app's header, the sidebar, the outline, every
+     button (the note's actions, its tags and versions, a code block's
+     copy), a chart's or a diagram's data toggle, the lists under the note
+     (backlinks, its graph, related notes), menus and toasts. A fold's
+     heading is a div, and stays. */
+  header.sticky,
+  aside,
+  button,
+  main > div > div:has(> nav),
+  main article > section,
+  .prose figure details,
+  [data-reka-popper-content-wrapper],
+  [data-slot="viewport"] {
+    display: none !important;
+  }
+  :has(> main),
+  main > div {
+    display: block !important;
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .surface {
+    box-shadow: none !important;
+    border-radius: 0;
+    padding-inline: 0 !important;
+  }
+
+  /* Every section open, its caret gone: a fold is for a screen. */
+  .prose .kb-fold-block.is-folded {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .prose .kb-heading :where(h1, h2, h3, h4, h5, h6)::before {
+    display: none;
+  }
+  .prose :where(h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+
+  /* Code wraps at the margin; a table and a chart show whole. */
+  .prose pre,
+  .prose pre code {
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere;
+    overflow: visible !important;
+  }
+  .prose pre,
+  .prose figure,
+  .prose img {
+    break-inside: avoid;
+  }
+  .prose-table-wrap {
+    overflow: visible;
+    max-height: none;
+  }
+  .prose-grid-table th {
+    position: static;
+  }
+  .prose-grid-table :where(th, td) {
+    white-space: normal !important;
+  }
+  .prose figure :where(div) {
+    overflow: visible !important;
+  }
+
+  /* A link's address, where paper cannot follow it. */
+  .prose a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.85em;
+    color: var(--ui-text-muted);
+    overflow-wrap: anywhere;
+  }
 }

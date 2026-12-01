@@ -33,7 +33,7 @@ from notes.shared.migrations import migrate
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "")
 
 # Everything a test may write to, truncated together.
-_TABLES = ("api_tokens", "refresh_tokens", "users", "notes")
+_TABLES = ("api_tokens", "refresh_tokens", "users", "notes", "files")
 
 ALLOWED = "dev@example.com,alice@example.com,bob@example.com"
 JWT_SECRET = "a-test-secret-of-at-least-32-characters-long"

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { useToast } from "@nuxt/ui/composables";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef, watch } from "vue";
 
 import { useImagePaste, type TextareaHost } from "../composables/useImagePaste";
+import { UPLOAD_TYPES } from "../composables/useImageUpload";
+import { useLinkSuggest } from "../composables/useLinkSuggest";
 import { useMarkdownFormatter } from "../composables/useMarkdownFormatter";
 import { useScrollSync } from "../composables/useScrollSync";
 import { useStickyTables } from "../composables/useStickyTables";
@@ -10,6 +12,7 @@ import { useVault } from "../composables/useVault";
 import { LOCALE_FLAGS, LOCALE_NAMES, LOCALES, t } from "../lib/i18n";
 import { applyMarkdown, type MarkdownAction } from "../lib/markdown-edit";
 import { NOTE_STATUSES, type Language, type NoteStatus, type Visibility } from "../lib/types";
+import LinkSuggest from "./LinkSuggest.vue";
 import MarkdownPreview from "./MarkdownPreview.vue";
 
 const props = defineProps<{
@@ -113,7 +116,20 @@ const visibilityMenu = computed(() =>
 // this picks which of the two shows.
 const mode = ref<"edit" | "preview">("edit");
 const editorRef = useTemplateRef<TextareaHost>("editor");
-const { displayContent } = useImagePaste(content, editorRef);
+// Pasted, dropped or chosen images are uploaded; the note shows each by its
+// /api/files/ path. One that cannot be is said so, and its placeholder goes.
+const { displayContent, dragging, uploading, addImages } = useImagePaste(content, editorRef, {
+  onError: (file, reason) =>
+    toast.add({ title: t("editor.image.failed", { name: file.name || "image" }), description: reason, color: "error" }),
+});
+const imagePicker = useTemplateRef<HTMLInputElement>("imagePicker");
+function onImagesPicked() {
+  const input = imagePicker.value;
+  const files = Array.from(input?.files ?? []);
+  // Emptied, so choosing the same file again is a change too.
+  if (input) input.value = "";
+  if (files.length) void addImages(files);
+}
 
 // The preview follows the text a beat behind, so typing never waits on a
 // re-render (and on Shiki re-highlighting a code block).
@@ -135,6 +151,11 @@ const { active: scrollSynced } = useScrollSync({
   pane: previewPane,
   text: displayContent,
 });
+
+// `[[` lists the vault's notes at the caret and writes the chosen one in as
+// a Markdown link (useLinkSuggest).
+const editorBox = useTemplateRef<HTMLElement>("editorBox");
+const links = reactive(useLinkSuggest({ editor: () => textareaEl(), text: displayContent, box: editorBox }));
 
 // ── the toolbar ─────────────────────────────────────────────────────────────
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -169,6 +190,35 @@ const TOOLS: Tool[][] = [
   ],
 ];
 const toolLabel = (tool: Tool) => t(`editor.tools.${tool.action}`);
+
+// A note's sources, an aside in a box, a formula (lib/markdown-edit.ts): the
+// last group of buttons, and on a phone, where the row is full already, one
+// menu instead.
+const INSERTS: Tool[] = [
+  { action: "footnote", icon: "i-lucide-superscript" },
+  { action: "callout", icon: "i-lucide-info" },
+  { action: "math", icon: "i-lucide-sigma" },
+];
+// The edit waits for the menu to close: until then the menu holds the focus,
+// and the text could not take it back.
+let inserting: MarkdownAction | null = null;
+const insertMenu = computed(() =>
+  INSERTS.map((tool) => ({
+    label: toolLabel(tool),
+    icon: tool.icon,
+    onSelect: () => {
+      inserting = tool.action;
+    },
+  })),
+);
+function afterInsertMenu(e: Event) {
+  const action = inserting;
+  inserting = null;
+  if (!action) return;
+  // The text keeps the focus apply() gives it, rather than the menu's button.
+  e.preventDefault();
+  void apply(action);
+}
 
 function textareaEl(): HTMLTextAreaElement | null {
   const host = editorRef.value;
@@ -269,7 +319,8 @@ async function onFormat() {
 }
 
 function onSubmit() {
-  if (!title.value.trim() || props.saving) return;
+  // Not while an image is still on its way: its placeholder would be saved.
+  if (!title.value.trim() || props.saving || uploading.value) return;
   emit("submit");
 }
 </script>
@@ -302,7 +353,7 @@ function onSubmit() {
             icon="i-lucide-check"
             :label="submitLabel ?? t('editor.save')"
             :loading="saving"
-            :disabled="!title.trim()"
+            :disabled="!title.trim() || uploading > 0"
           />
         </div>
       </div>
@@ -316,6 +367,10 @@ function onSubmit() {
           class="font-bold"
         />
         <span v-if="!canDeleteTranslation" class="text-muted">{{ t("editor.fromOriginal") }}</span>
+      </div>
+      <!-- What the page adds above the fields: the new note's template. -->
+      <div v-if="$slots.template" class="mt-1.5">
+        <slot name="template" />
       </div>
       <div class="mt-2 grid gap-2" :class="translation ? '' : 'sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]'">
         <!-- Native autocomplete: existing folders are offered as the path is
@@ -378,6 +433,58 @@ function onSubmit() {
               />
             </UTooltip>
           </template>
+          <span class="mx-1 h-5 w-px shrink-0 bg-(--ui-border)" aria-hidden="true" />
+          <UTooltip :text="t('editor.tools.image')">
+            <UButton
+              icon="i-lucide-image"
+              :aria-label="t('editor.tools.image')"
+              variant="ghost"
+              color="neutral"
+              size="sm"
+              class="shrink-0"
+              :disabled="mode === 'preview'"
+              @click="imagePicker?.click()"
+            />
+          </UTooltip>
+          <input
+            ref="imagePicker"
+            type="file"
+            :accept="UPLOAD_TYPES.join(',')"
+            multiple
+            hidden
+            data-image-picker
+            @change="onImagesPicked"
+          />
+          <div class="hidden shrink-0 items-center gap-0.5 sm:flex">
+            <UTooltip v-for="tool in INSERTS" :key="tool.action" :text="toolLabel(tool)">
+              <UButton
+                :icon="tool.icon"
+                :aria-label="toolLabel(tool)"
+                variant="ghost"
+                color="neutral"
+                size="sm"
+                class="shrink-0"
+                :disabled="mode === 'preview'"
+                @click="apply(tool.action)"
+              />
+            </UTooltip>
+          </div>
+          <UDropdownMenu
+            :items="insertMenu"
+            :disabled="mode === 'preview'"
+            :content="{ onCloseAutoFocus: afterInsertMenu }"
+          >
+            <UButton
+              icon="i-lucide-plus"
+              trailing-icon="i-lucide-chevron-down"
+              :aria-label="t('editor.tools.insert')"
+              variant="ghost"
+              color="neutral"
+              size="sm"
+              class="shrink-0 sm:hidden"
+              :disabled="mode === 'preview'"
+            />
+          </UDropdownMenu>
         </div>
         <UTooltip :text="t('editor.tidy')">
           <UButton
@@ -410,7 +517,18 @@ function onSubmit() {
       </div>
 
       <div class="grid min-h-0 flex-1 lg:grid-cols-2 lg:divide-x lg:divide-default/60">
-        <div class="min-h-0" :class="mode === 'preview' ? 'hidden lg:block' : ''">
+        <!-- A dragged file shows where it will go. -->
+        <div
+          ref="editorBox"
+          class="relative min-h-0 transition-colors"
+          :class="[mode === 'preview' ? 'hidden lg:block' : '', dragging ? 'bg-primary/5 ring-2 ring-inset ring-primary/40' : '']"
+        >
+          <p
+            v-if="dragging"
+            class="pointer-events-none absolute inset-x-0 bottom-3 z-10 text-center text-xs font-bold text-primary"
+          >
+            {{ t("editor.image.drop") }}
+          </p>
           <UTextarea
             ref="editor"
             v-model="displayContent"
@@ -421,6 +539,17 @@ function onSubmit() {
             :ui="{
               base: 'h-full min-h-[50dvh] resize-none overscroll-contain px-4 py-4 font-mono text-sm leading-relaxed sm:px-5 lg:min-h-0',
             }"
+          />
+          <LinkSuggest
+            v-if="links.open && links.placement"
+            :id="links.listId"
+            :items="links.items"
+            :active="links.active"
+            :placement="links.placement"
+            :status="links.status"
+            :headings-of="links.target?.title ?? null"
+            @choose="links.choose"
+            @hover="links.hover"
           />
         </div>
         <div

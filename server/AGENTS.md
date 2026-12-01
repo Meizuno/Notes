@@ -43,9 +43,10 @@ Modules:
 
 | module | what it owns | endpoints |
 |---|---|---|
-| `vault/` | the Note: visibility, slugs, the graph, backlinks | `GET\|POST /api/notes`, `GET\|PUT\|DELETE /api/notes/{key}`, `GET /api/notes/{key}/backlinks`, `GET /api/notes/tree`, `GET /api/graph` |
+| `vault/` | the Note: visibility, slugs, the graph, backlinks | `GET\|POST /api/notes`, `GET\|PUT\|DELETE /api/notes/{key}`, `GET /api/notes/{key}/backlinks`, `GET /api/notes/tree`, `GET /api/graph`, `GET /api/export` |
 | `auth/` | sign-in (Google, dev), sessions, the allow-list | `/api/auth/google`, `/callback`, `/me`, `/refresh`, `/logout`, `/config`, `/dev` |
 | `token/` | personal API tokens for ai-chat | `GET\|POST /api/tokens`, `DELETE /api/tokens/{id}` |
+| `files/` | images uploaded into notes | `POST /api/files`, `GET /api/files/{id}` |
 | `prompts/` | ai-chat's "Notes overview" prompt | `GET /api/prompts/notes` |
 | `mcp/` | the MCP server for ai-chat | `/api/mcp` (Streamable HTTP) |
 | `shared/` | config, pool, migrations, logging, errors, the app factory, pages | `/health`, `/api/health`, `/robots.txt`, `/sitemap.xml`, the SPA |
@@ -65,6 +66,10 @@ Files outside the list above, each one idea too long for `models.py`:
 | `shared/api/seo.py`, `shared/api/spa.py` | the head and pre-render for crawlers; the page rules |
 | `shared/charts.py` | a `chart` fence, read by the client's rules, for the pre-render's table |
 | `shared/diagrams.py` | a `mermaid` fence, read by the client's rules, for the pre-render's list of links or messages |
+| `vault/sections.py` | a note's sections as the client finds them, for MCP to read, replace or add to |
+| `vault/export.py` | the zip of Markdown files `GET /api/export` streams: front matter, paths, the stdlib zip |
+| `shared/callouts.py` | a `> [!TYPE]` callout's marker and the client's types, for the pre-render's label and the snippets |
+| `shared/formulas.py` | `$…$` math by the client's (pandoc's) rules, for the pre-render's code |
 
 ---
 
@@ -85,6 +90,8 @@ Files outside the list above, each one idea too long for `models.py`:
 Cross-module imports are one-way and explicit:
 
 - `prompts/` reads notes through the vault's **port** and use cases.
+- `files/` asks the vault's **port** who may read a file
+  (`NoteRepository.file_reach`): the visibility rule stays in vault/.
 - `mcp/tools.py` builds every tool from a vault **use case** — a tool cannot
   do anything the HTTP API would refuse, for the same reason and in the same
   code.
@@ -264,15 +271,24 @@ route so the body is validated before the session, as the Nuxt handlers did.
   note's versions in other languages (see Languages) add `language` to
   get_note, create_note and update_note, and two tools, `set_translation` and
   `delete_translation`; and `list_backlinks` (see Backlinks below) is new.
+- **More MCP, added since** (see History below): `edit_note`, `get_note`'s
+  `section`, and `list_revisions`, `get_revision`, `restore_revision`;
+  update_note's description now points at edit_note.
 - **What a model is told about writing a note** is `mcp/guide.py`: the
   server's `instructions` at initialize (short, for a client that gives them
   to its model) and the `writing_guide` tool (whole, for any client — ai-chat
   passes tools, not instructions). It states the chart syntax, the mermaid
-  diagrams, folds, links between notes and the HTML allowed; keep it in step
-  with the client, which draws them (a test holds the chart types, settings
-  and series limit to shared/charts.py, the diagram types to
-  shared/diagrams.py's `MERMAID_KEYWORDS` — which another holds to the
-  client's list — and the languages and statuses to vault/models.py).
+  diagrams, footnotes, callouts, math, folds, links between notes and the
+  HTML allowed; keep it in step with the client, which draws them (a test
+  holds the chart types, settings and series limit to shared/charts.py, the
+  diagram types to shared/diagrams.py's `MERMAID_KEYWORDS` — which another
+  holds to the client's list — the callout types to shared/callouts.py's
+  `CALLOUT_TYPES`, held to the client's the same way, and the languages and
+  statuses to vault/models.py).
+- **A snippet and an excerpt** (`make_snippet`, `make_excerpts`) are cut
+  from the note's text without the markers a reader never sees: a callout's
+  `[!TYPE]`, the `$$` around a formula, a footnote's `[^label]` and
+  `[^label]:` (`models.readable`).
 - Slugs are fixed at creation and come from `vault/slugs.py`, which must keep
   giving `tests/vault/slug_cases.json`'s answers.
 
@@ -293,8 +309,9 @@ tier scope, so a shared note is never listed. MCP `list_backlinks` (`{id}` →
   ending where the key does (`#`, `?`, `)`, `>`, a quote, white space), so
   `/ddd` is not `/ddd-overview`. It may be inline (`[t](/slug)`), by
   reference (`[ref]: /slug`, its use shown) or HTML (`<a href="/slug">`).
-  Any version of a note counts. A note's links to itself do not, and nor
-  does a link in a fenced block, a code span or an HTML comment. An indented
+  Any version of a note counts, and so does a link in a footnote's text or
+  a callout. A note's links to itself do not, and nor does a link in a
+  fenced block, a code span or an HTML comment. An indented
   code block is not read as code: four spaces in are as often a nested list.
 - **Found at read time, in two steps.** Migration 000006's GIN index on
   `note_link_keys(content)`, over `notes` and `note_translations`, gives the
@@ -307,6 +324,121 @@ tier scope, so a shared note is never listed. MCP `list_backlinks` (`{id}` →
   save and translation. Postgres keeps the index, and building it was the
   backfill. On ~2000 notes the p50 is about 1.5 ms, and a hub with ~40
   linking notes takes about 30 ms.
+
+### History
+
+Migration 000007, `note_revisions`. Every write to a note keeps the state it
+replaces, so one bad save — an agent's update_note over the whole text — can
+be undone.
+
+- **Where.** In the repository's three writes (`update`, `save_translation`,
+  `delete_translation`), in one transaction: the note's row is taken first
+  (`SELECT … FOR UPDATE`), then one statement writes and keeps the state it
+  replaced — `prior` in its CTE, which sees the row as it was before. Every
+  write path is a use case over those three: the editor's PUTs, MCP's
+  update_note, set_translation, delete_translation and edit_note, and a
+  restore. `FakeNoteRepository` keeps the same rules.
+- **When.** Only when something the state holds changed. Folding a section is
+  no change: the note view saves a fold as a `<!-- collapsed -->` marker,
+  and the comparison leaves the markers out (`models.unfolded`, `_UNFOLDED`).
+  A new translation replaces nothing and keeps nothing; a deleted one is kept.
+- **What.** Title, description and text; for the note as written also its
+  folder, tags, status, visibility, sharing and language. Who made the
+  change (`author_id`, the users table's name for it) and how: through an
+  API token, by its name (`token_name`, from `get_principal`), or in the app
+  (null). A session's MCP call counts as the app.
+- **How much.** The newest 100 states per version, the oldest going first
+  once the version's history passes 20 million characters — but never fewer
+  than the newest 10 (`models.REVISIONS_*`): a note with pasted images is
+  megabytes a state. A revision goes with its note's row; a soft-deleted
+  note keeps its history, as out of reach as the note.
+- **Who.** Only whoever may edit the note: the tier scope, never by link —
+  an old state may hold what was taken out on purpose, and a PUBLIC note's
+  readers must not see it. A note out of that reach is 404, as PUT answers.
+- **Restore** writes the state back through UpdateNote or SaveTranslation, so
+  the state it replaces is kept and the restore can be undone. It brings
+  back the text and the filing (title, description, text, folder, tags,
+  status), never who may read the note (visibility, sharing) nor its
+  language: an old text must not publish a note made private since.
+
+HTTP, all behind a session (401) and the edit scope (404):
+
+- `GET /api/notes/{key}/revisions[?lang=]` → `[{id, language, original,
+  created_at, author, yours, via, token, title, size}]`, newest first.
+  `?lang=` names the version — the note as written when it is the note's own
+  language or absent, else its version in it (a deleted one included). Never
+  the cookie: a history is asked for by version. 400 for another language.
+- `GET /api/notes/{key}/revisions/{id}` → the row plus `description, content,
+  folder, tags, status, visibility, is_shared` (the last five null in a
+  translation's). 404 `not_found` when it is not this note's.
+- `POST /api/notes/{key}/revisions/{id}/restore` → the note in that version,
+  as PUT answers it.
+
+MCP (`mcp/tools.py`), as the same use cases:
+
+- `edit_note {id, language?, edits?: [{old_text, new_text}], section?,
+  replace_section?, append?, title?}` → `{id, language, title, updated_at}`.
+  The edits are made in order, each to the text the last left; an old_text
+  must occur exactly once (overlapping matches count), else nothing is
+  written and the error names the edit and how often it matched. Then the
+  section's body is replaced, or `append` goes at the end of the section —
+  after its subsections — or of the note; a list item after a list item, or
+  a row after a table row, continues it, anything else is a block of its
+  own. One write, through UpdateNote or SaveTranslation (`EditNoteUseCase`).
+- `get_note {…, section}` answers `{id, slug, title, language, updated_at,
+  section: {heading, anchor, content}}` — never under `content`, so it
+  cannot be sent back to update_note as the whole text.
+- A section is found as the client finds one (`vault/sections.py`):
+  markdown-source.ts's headings, markdown.ts's anchors (`-1`, `-2` for
+  repeats), by anchor, the heading's words in any case, or its line. Up to
+  the next heading of its level or higher. A name that is no section, or
+  several, lists the anchors there are.
+- `list_revisions {id, language?}` → `{items: [{id, created_at, author, via,
+  token, language, title, size}]}`; `get_revision {id, revision}` → that plus
+  `description, content, folder, tags, status, visibility`;
+  `restore_revision {id, revision}` → `{id, language, title, updated_at}`.
+- Every MCP write is attributed to the caller's token. The tool histogram
+  labels a call by the tool's name (`server.TOOL_NAMES`), the new ones too.
+
+### Files (images)
+
+`POST /api/files` (multipart `file`; a session or an API token) answers
+`{id, url, markdown, mime, size, width, height}`; `GET /api/files/{id}` serves
+the bytes. Migration 000008: the `files` table (`bytea`, one row per owner and
+sha256 — the same bytes again are the same file) and `note_file_ids(content)`,
+a GIN-indexed function over `notes` and `note_translations`.
+
+- **What is taken** is `files/models.py`'s `image_from`: PNG, JPEG, GIF, WebP
+  or AVIF by the magic bytes, at most 10 MiB (413 `file_too_large`, else 415
+  `unsupported_image`). The name and Content-Type are never asked; SVG is
+  refused.
+- **A note names a file** by the root-absolute path `/api/files/<uuid>`,
+  anywhere in its text — code too (`referenced_files`, the SQL function's
+  rule). No table of references: the index is kept by Postgres on every write,
+  whatever writes, as for backlinks.
+- **Who may read a file** is decided by the notes: `NoteRepository.file_reach`
+  asks, through `visible_to` with the by-link scope a note's page has,
+  whether the viewer may read a note (or a version of one) that names it, and
+  whether a PUBLIC one does. The uploader may always read their own. Anybody
+  else is 404, as for a file that is not there.
+- **Headers:** the sniffed type, `nosniff`, `Content-Security-Policy:
+  default-src 'none'; sandbox`, `Content-Disposition: inline`, the sha256 as
+  ETag (`If-None-Match` → 304, after the access check), a year's cache —
+  `public` only when a PUBLIC note names it and the request is anonymous (a
+  signed-in answer may carry a renewed session's cookie), else `private`.
+- **The sweep** removes uploads that no live note, version or state in a
+  note's history names (000009 indexes the history too: a restore would bring
+  the link back), a week
+  (`ORPHAN_GRACE`) after their last upload: at boot, and on each upload for
+  the uploader's own. It probes the index once with every stale id (`&&`); a
+  correlated `EXISTS` per file was planned as a scan of the vault.
+- **Crawlers:** the pre-render writes an uploaded image at
+  `NOTES_SITE_URL`, and the first image a preview could fetch is the page's
+  `og:image` in place of the site's.
+- **Snippets and excerpts** leave pictures out (`models.without_pictures`):
+  `![…](…)` and data: URIs are no words to show.
+- `scripts/extract_images.py` moves old pasted `data:` images into files (see
+  its docstring; a dry run unless `--apply`).
 
 ---
 
@@ -362,6 +494,7 @@ whole app with any environment on top of a working default.
 | Run locally | `uvicorn notes.shared.api.main:create_app --factory --reload` |
 | Seed (dev only) | `NOTES_DATABASE_URL=… python scripts/seed.py` |
 | Import SSO users (cut-over) | `NOTES_DATABASE_URL=… python scripts/import_sso_users.py <sso url> [--dry-run]` |
+| Move pasted images into files | `NOTES_DATABASE_URL=… python scripts/extract_images.py [--apply]` |
 
 ## Before calling a task done
 

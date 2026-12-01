@@ -20,7 +20,15 @@ watch(
 </script>
 
 <template>
-  <UModal v-model:open="state.open" :title="state.opts?.title" :description="state.opts?.description">
+  <!-- One layer above every other dialog: a confirm is asked from inside
+       one at times (the history's restore, a token's revoke), and with the
+       same z-index the dialog that asked, later in the page, would cover it. -->
+  <UModal
+    v-model:open="state.open"
+    :title="state.opts?.title"
+    :description="state.opts?.description"
+    :ui="{ overlay: 'z-[60]', content: 'z-[60]' }"
+  >
     <template #footer>
       <div class="flex justify-end gap-2 w-full">
         <UButton variant="ghost" color="neutral" :label="state.opts?.cancelLabel ?? t('confirm.cancel')" @click="settle(false)" />

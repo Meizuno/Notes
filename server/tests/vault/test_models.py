@@ -54,6 +54,41 @@ class TestMakeSnippet:
         assert make_snippet(content, "early late") == windowed
 
 
+    def test_a_picture_is_no_words_to_show(self):
+        pasted = "![image](data:image/png;base64," + "iVBORw0KGgo" * 50 + ")"
+        uploaded = "![Shot](/api/files/0b7f6c1e-1d2a-4b9e-9a51-6c1e2f3a4b5c)"
+        content = f"{pasted}\n\nIntro {uploaded} text"
+        assert make_snippet(content) == "Intro  text"
+        assert make_snippet(content, "text") == "\n\nIntro  text"
+        assert make_snippet('<img src="data:image/gif;base64,R0lGOD==">Hi') == (
+            '<img src="">Hi'
+        )
+
+    def test_a_note_that_is_only_pictures_has_no_snippet(self):
+        assert make_snippet("![image](data:image/png;base64,AAAA)") is None
+
+
+class TestWhatASnippetLeavesOut:
+    """The markers of a callout, display math and a footnote are syntax a
+    reader never sees; a snippet or an excerpt shows none of them."""
+
+    def test_a_callout_marker_and_display_dollars(self):
+        content = "> [!WARNING] Careful\n> Back up first.\n\n$$\nx^2\n$$"
+        assert make_snippet(content) == "> Careful\n> Back up first.\n\n\nx^2"
+        assert make_excerpts(content, "back") == "> Careful > Back up first. x^2"
+
+    def test_footnote_labels_but_not_the_words_around_them(self):
+        content = "A claim[^1] and more.\n\n[^1]: The source."
+        assert make_snippet(content) == "A claim and more.\n\nThe source."
+        assert make_excerpts(content, "source") == "A claim and more. The source."
+
+    def test_an_inline_formula_and_an_escaped_dollar_stay(self):
+        assert make_snippet("Costs \\$$5, and $x$.") == "Costs \\$$5, and $x$."
+        assert make_snippet("> Not [!NOTE] at the start") == (
+            "> Not [!NOTE] at the start"
+        )
+
+
 class TestParseSearch:
     def test_words_in_any_case_and_order(self):
         assert parse_search("  Kube  postgres ") == (
@@ -123,6 +158,15 @@ class TestMakeExcerpts:
         assert make_excerpts("abc", "zzz") == "abc"
         assert make_excerpts("abc") == "abc"
         assert make_excerpts("", "x") is None
+
+
+    def test_a_picture_is_no_words_to_show(self):
+        pasted = "![image](data:image/png;base64," + "QUFB" * 400 + ")"
+        content = f"{pasted} postgres index ![x](/api/files/x \"t\")"
+        excerpts = make_excerpts(content, "postgres") or ""
+        assert "base64" not in excerpts
+        assert "api/files" not in excerpts
+        assert make_excerpts(pasted, "postgres") is None
 
 
 class TestChangesFrom:

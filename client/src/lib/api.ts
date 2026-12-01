@@ -11,10 +11,13 @@ import type {
   MintedToken,
   Note,
   NoteListLine,
+  Revision,
+  RevisionSummary,
   TagCount,
   TranslationInput,
   TreeNote,
   UpdateNoteInput,
+  UploadedFile,
 } from "./types";
 import { withBase } from "./base";
 import { apiFetch, apiResponse, JSON_HEADERS } from "./http";
@@ -98,6 +101,34 @@ export const api = {
   listTags: () => apiFetch<TagCount[]>("/api/tags"),
   /** Notes sharing a tag with this one, the most in common first. */
   getRelated: (key: string) => apiFetch<TreeNote[]>(`${notePath(key)}/related`),
+  /**
+   * An image for a note, as multipart `file`. The server reads what it is
+   * from its bytes: 415 `unsupported_image`, 413 `file_too_large`. The
+   * browser writes the multipart boundary, so no Content-Type is set here.
+   */
+  uploadFile: (file: File) => {
+    const body = new FormData();
+    body.append("file", file, file.name || "image");
+    return apiFetch<UploadedFile>("/api/files", { method: "POST", body });
+  },
+
+  // ── history (whoever may edit the note; 404 for anybody else) ────────────
+  /** One version's history, newest first: the note as written when `language`
+   *  is its own, its version in `language` otherwise. Never the cookie's. */
+  listRevisions: (key: string, language: Language) =>
+    apiFetch<RevisionSummary[]>(`${notePath(key)}/revisions?lang=${language}`),
+  getRevision: (key: string, revision: number) => apiFetch<Revision>(`${notePath(key)}/revisions/${revision}`),
+  /** Puts the state back; answers with the note in that version, as a save does. */
+  restoreRevision: (key: string, revision: number) =>
+    apiFetch<Note>(`${notePath(key)}/revisions/${revision}/restore`, { method: "POST" }),
+
+  /**
+   * GET /api/export: the zip of Markdown files the reader may export — a
+   * folder's and below, or the whole vault's. An address for the browser
+   * to download from, not a fetch: it streams the archive to disk itself.
+   */
+  exportUrl: (folder?: string) =>
+    withBase(folder ? `/api/export?folder=${encodeURIComponent(folder)}` : "/api/export"),
 
   /**
    * GET /api/notes, read as the stream it is: `{meta}` first, then one

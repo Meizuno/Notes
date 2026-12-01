@@ -5,8 +5,14 @@ from datetime import datetime
 from enum import Enum, StrEnum
 from typing import Final
 
+from notes.shared.callouts import CALLOUT_MARKER
 from notes.shared.text import js_length, trim
-from notes.vault.exceptions import InvalidNote, LanguageNotSupported, TitleRequired
+from notes.vault.exceptions import (
+    EditNotApplied,
+    InvalidNote,
+    LanguageNotSupported,
+    TitleRequired,
+)
 
 TITLE_MAX: Final = 300
 
@@ -123,6 +129,18 @@ class Backlink:
     folder: str | None
     context: str
     link: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class FileReach:
+    """Who may read an uploaded image, by the notes that use it (files/,
+    migration 000008). `viewer`: a note this viewer may read uses it — read
+    as a note's page is, by its URL too, so whoever is shown a note shared by
+    link is shown its pictures. `anyone`: a PUBLIC note uses it, so it is
+    anybody's, a crawler's and a shared cache's."""
+
+    viewer: bool
+    anyone: bool
 
 
 @dataclass(frozen=True)
@@ -478,17 +496,49 @@ EXCERPTS_MAX: Final = 3
 EXCERPT_CONTEXT: Final = 80
 
 
+# What marks a block out and is never read as words: a callout's `[!TYPE]`
+# after its quote's `>`, the `$$` around a formula, a footnote's `[^label]`
+# and its definition's `[^label]:`. A snippet leaves them out, as the client
+# leaves out a heading's `#` and a quote's `>` when it shows one.
+_UNREAD: Final = re.compile(
+    rf"(>[ \t]*){CALLOUT_MARKER}[ \t]*|\[\^[^\s\[\]]+\](?::[ \t]*)?|(?<!\\)\$\$"
+)
+
+
+def readable(content: str) -> str:
+    """A note's text without the markers of its callouts, display math and
+    footnotes."""
+    return _UNREAD.sub(lambda found: found[1] or "", content)
+
+
 def _first(content: str, text: str) -> int:
     return content.lower().find(text.lower())
+
+
+# A picture is no words a list or a search result can show: Markdown's
+# `![alt](src)` — an upload's /api/files/<id>, an address, or a pasted
+# data: URI — and any data: URI left over, in an <img> say. Base64 cut to a
+# snippet's length would be all a reader saw of a note that starts with one.
+_PICTURE: Final = re.compile(r"!\[[^\]\n]*\]\([^)\s]*(?:\s+\"[^\"\n]*\")?\s*\)")
+_DATA_URI: Final = re.compile(r"data:[^;,\s)]*;base64,[A-Za-z0-9+/=]*")
+
+
+def without_pictures(content: str) -> str:
+    """The text with its pictures taken out — what a snippet or an excerpt
+    is cut from."""
+    return _DATA_URI.sub("", _PICTURE.sub("", content))
 
 
 def make_snippet(content: str, search: str | None = None) -> str | None:
     """The line shown under a title in a list or a search result.
 
     Search-aware: a window of forty characters either side of the first match
-    of any of the search's terms, else the first hundred and twenty. None for
-    an empty note.
+    of any of the search's terms, else the first hundred and twenty. Read
+    without its pictures (`without_pictures`) and without the markers no
+    reader sees (`readable`). None for an empty note, and for one that is
+    only pictures and markers.
     """
+    content = readable(without_pictures(content))
     if not content:
         return None
     found = [
@@ -518,7 +568,9 @@ def make_excerpts(content: str, search: str | None = None) -> str | None:
     A term whose first match is already inside an excerpt adds none. White
     space is folded, so an excerpt spends its length on words. With nothing
     matched — the term was in the title — it is the snippet: the beginning.
+    Pictures are left out, as from the snippet.
     """
+    content = readable(without_pictures(content))
     if not content:
         return None
     spans: list[tuple[int, int]] = []
@@ -547,3 +599,128 @@ def make_excerpts(content: str, search: str | None = None) -> str | None:
         + " … ".join(" ".join(content[start:end].split()) for start, end in merged)
         + ("…" if merged[-1][1] < len(content) else "")
     )
+
+
+# ── History ──────────────────────────────────────────────────────────────────
+
+# How much of a version's history is kept (repositories._keep_revision): the
+# newest REVISIONS_KEPT states, fewer when they are large. Past
+# REVISION_CHARACTERS_KEPT characters, counted from the newest, the older
+# states go — but the newest REVISIONS_ALWAYS_KEPT stay whatever their size.
+# A note with images pasted in as data URIs is megabytes a state, and a
+# hundred of those would be most of the database.
+REVISIONS_KEPT: Final = 100
+REVISIONS_ALWAYS_KEPT: Final = 10
+REVISION_CHARACTERS_KEPT: Final = 20_000_000
+
+
+# A heading's fold marker, and the blanks before it: what the note view writes
+# when a section is folded or opened (client lib/markdown-source.ts). It is
+# kept in the text but is the view's state, never shown.
+_FOLD_MARKER: Final = re.compile(r"[ \t]*<!--\s*collapsed\s*-->")
+
+
+def unfolded(content: str) -> str:
+    """The text as a reader reads it, whichever sections are folded: what a
+    revision is compared by. Folding or opening a section saves the note, and
+    a history of clicks on headings would push out the changes worth going
+    back to. repositories._STATE_OF says the same in SQL."""
+    return _FOLD_MARKER.sub("", content)
+
+
+@dataclass(frozen=True)
+class RevisionSummary:
+    """A state of one version of a note that a change replaced: a row of the
+    version's history, without its text.
+
+    `original` says whose state it is — the note as written, or its version
+    in `language`. `created_at` is when the change that replaced it was made,
+    `author_id` who made it (`author` their name, where the vault knows it),
+    and `token` the name of the API token it came through — None when it was
+    made in the app. `size` is the text's length, in characters.
+    """
+
+    id: int
+    note_id: str
+    language: str
+    original: bool
+    created_at: datetime
+    author_id: str
+    author: str | None
+    token: str | None
+    title: str
+    size: int
+
+    @property
+    def via(self) -> str:
+        """How the change was made: "web" in the app, "token" through an API
+        token (MCP, ai-chat)."""
+        return "web" if self.token is None else "token"
+
+
+@dataclass(frozen=True)
+class Revision(RevisionSummary):
+    """A kept state in full: what a restore writes back.
+
+    The folder, tags, status, visibility and sharing are the note's, kept
+    with a state of the note as written; a version in another language has
+    none of its own, and they are None there.
+    """
+
+    description: str | None
+    content: str
+    folder: str | None = None
+    tags: tuple[str, ...] | None = None
+    status: str | None = None
+    visibility: Visibility | None = None
+    is_shared: bool | None = None
+
+
+@dataclass(frozen=True)
+class TextEdit:
+    """One exact replacement in a note's text: `old_text`, found once, becomes
+    `new_text`."""
+
+    old_text: str
+    new_text: str
+
+
+def _occurrences(text: str, part: str) -> int:
+    """How many places `part` starts in `text`, overlapping ones included:
+    "aa" is in "aaa" twice, and which of the two an edit meant is not said."""
+    count = 0
+    at = text.find(part)
+    while at >= 0:
+        count += 1
+        at = text.find(part, at + 1)
+    return count
+
+
+def apply_edits(content: str, edits: Sequence[TextEdit]) -> str:
+    """The text with every edit made, in order, each to the text as the ones
+    before it left it.
+
+    All or nothing, as a code editor's replace: an edit whose old_text is not
+    there exactly once raises EditNotApplied, naming it and how often it was
+    found, and none of them is made.
+    """
+    total = len(edits)
+    for number, edit in enumerate(edits, 1):
+        which = f"edit {number} of {total}" if total > 1 else "the edit"
+        if not edit.old_text:
+            raise EditNotApplied(f"{which}: old_text is empty")
+        found = _occurrences(content, edit.old_text)
+        if found == 0:
+            raise EditNotApplied(
+                f"{which}: old_text was not found. It must match the text"
+                " exactly, white space and line breaks included; read the"
+                " note again with get_note. Nothing was changed."
+            )
+        if found > 1:
+            raise EditNotApplied(
+                f"{which}: old_text was found {found} times. Include more of"
+                " the text around it so that it matches once. Nothing was"
+                " changed."
+            )
+        content = content.replace(edit.old_text, edit.new_text, 1)
+    return content

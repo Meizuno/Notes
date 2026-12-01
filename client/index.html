@@ -11,7 +11,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Notes" />
-    <meta name="theme-color" content="#8b5cf6" />
+    <meta name="theme-color" content="#efece6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#161514" media="(prefers-color-scheme: dark)" />
 
     <!-- The head a search engine and a link preview read. The server replaces
          everything between the two markers (its seo module): a note's title,
@@ -33,18 +34,33 @@
 
     <!-- Follow the OS light/dark preference: set the `dark` class before first
          paint (no flash) and keep it in sync if the system theme changes. The
-         Nuxt app's color mode did the same, with no switch in the UI. -->
+         Nuxt app's color mode did the same, with no switch in the UI. A theme
+         picked in the quick switcher (composables/useTheme.ts) is kept in
+         localStorage and wins over the system's. Then the palette, chosen in
+         the header (lib/palette.ts), the same way. -->
     <script>
       (function () {
         try {
           var mq = matchMedia("(prefers-color-scheme: dark)");
+          var picked = function () {
+            try { return localStorage.getItem("notes:theme"); } catch (e) { return null; }
+          };
           var apply = function (dark) {
             document.documentElement.classList.toggle("dark", dark);
             document.documentElement.style.colorScheme = dark ? "dark" : "light";
           };
-          apply(mq.matches);
-          mq.addEventListener("change", function (e) { apply(e.matches); });
+          var saved = picked();
+          apply(saved ? saved === "dark" : mq.matches);
+          mq.addEventListener("change", function (e) { if (!picked()) apply(e.matches); });
         } catch (e) {}
+        // The palette chosen in the header (lib/palette.ts), before first
+        // paint too; "calm" unless this browser chose another.
+        var palette = "calm";
+        try {
+          var chosen = localStorage.getItem("notes:palette");
+          if (chosen === "classic") palette = chosen;
+        } catch (e) {}
+        document.documentElement.setAttribute("data-palette", palette);
       })();
     </script>
   </head>

@@ -39,6 +39,27 @@ describe("the API module", () => {
     ]);
   });
 
+  it("uploads an image as multipart, leaving the boundary to the browser", async () => {
+    const answer = {
+      id: "f",
+      url: "/api/files/f",
+      markdown: "![shot](/api/files/f)",
+      mime: "image/png",
+      size: 1,
+      width: 1,
+      height: 1,
+    };
+    fetchMock.mockResolvedValueOnce(json(200, answer));
+    const file = new File([new Uint8Array([1])], "shot.png", { type: "image/png" });
+    expect(await api.uploadFile(file)).toEqual(answer);
+    const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+    expect(String(url)).toBe("/api/files");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toBeUndefined();
+    const sent = (init.body as FormData).get("file") as File;
+    expect([sent.name, sent.type, sent.size]).toEqual(["shot.png", "image/png", 1]);
+  });
+
   it("addresses a note by its key as one path segment", async () => {
     fetchMock.mockResolvedValueOnce(json(200, { deleted: "a/b" }));
     await api.deleteNote("a/b");

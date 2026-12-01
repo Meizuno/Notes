@@ -18,11 +18,18 @@ read, create, edit and delete notes.
   across titles and text from the sidebar (`/`).
 - **Writing** is Markdown, with a formatting toolbar and a live preview beside
   it that scrolls with the text.
+- **Images** pasted, dropped or chosen with the toolbar's **Image** button are
+  uploaded and stored on their own: PNG, JPEG, GIF, WebP or AVIF, up to 10 MB.
+  The note says `![alt](/api/files/<id>)`, and whoever may read a note that
+  shows an image may open it ([below](#images)).
 - **Charts** are drawn from a fenced `chart` block of CSV: line, bar, area,
   pie and scatter ([below](#charts)).
 - **Diagrams** are drawn from a fenced `mermaid` block: flowcharts and
   sequence diagrams in Mermaid's syntax, read and drawn by the app itself, in
   its own look ([below](#diagrams)).
+- **Footnotes, callouts and math:** `[^1]` sources listed at the end of a
+  note, GitHub's and Obsidian's `> [!NOTE]` boxes, and TeX between dollars,
+  drawn by KaTeX ([below](#footnotes-callouts-and-math)).
 - **Linked from:** under a note, the notes that link to it (`[text](/slug)`,
   by id, by reference or as HTML; not from code), each with the line its link
   is in. ai-chat asks the same through MCP (`list_backlinks`).
@@ -38,8 +45,31 @@ read, create, edit and delete notes.
   (`set_translation`).
 - **ai-chat** reads and writes the vault through an MCP endpoint, with a
   personal API token. Its `writing_guide` tool tells the model how to write a
-  note the app draws in full: charts, diagrams, links between notes, folds,
-  tags.
+  note the app draws in full: charts, diagrams, footnotes, callouts, math,
+  links between notes, folds, tags.
+- **History:** every change to a note, in any of its languages, keeps how it
+  read before — who made the change, and through which API token when an
+  agent did. Whoever may edit the note sees the list beside its edit and
+  delete actions, compares a version with the note as it is now, line by
+  line, and restores it; a restore can be undone in its turn. ai-chat changes
+  part of a note with `edit_note` (exact replacements, a section, text added
+  at the end) instead of sending all of it back, and can undo a change with
+  `list_revisions` and `restore_revision`.
+- **Links as you type:** `[[` in the editor lists the notes by title, and
+  `[[Title#` that note's headings; the choice is written as a plain
+  `[Title](/slug)` link, which backlinks, crawlers and MCP already read.
+- **A quick switcher:** Ctrl/⌘ K — or Ctrl/⌘ O, which the editor's text
+  leaves free, or the header's search button — goes to a note by its title
+  (those opened lately first) or by its text, starts a note, and switches the
+  theme or the language.
+- **Templates:** a new note can start from a starter (meeting notes, a
+  decision record, a how-to, a daily log, reading notes) or from any note
+  tagged `template`, with `{{date}}`, `{{time}}` and `{{title}}` filled in.
+- **A note's own graph:** under a note, the notes it links to and those
+  linking to it, as a small force graph.
+- **Export:** a note as a Markdown file with YAML front matter, or printed /
+  saved as a PDF through a print stylesheet; a folder or the whole vault as
+  a zip of Markdown files (`GET /api/export`, signed in).
 
 The note-taking experience is inspired by **[Obsidian](https://obsidian.md)**.
 Where Obsidian is a local-first, single-user desktop app, this is a web,
@@ -113,18 +143,83 @@ flowchart LR
 - **Every diagram** has a "Text version" toggle: its links or its messages
   as a list. Search engines get that list in a public note's pre-render.
 
+## Images
+
+An image put into the editor is uploaded (`POST /api/files`, multipart
+`file`, a session or a personal API token) and the note shows it by its path,
+`![alt](/api/files/<id>)`.
+
+- **What is taken** is decided by the file's bytes, never its name or
+  declared type: PNG, JPEG, GIF, WebP or AVIF, at most 10 MB. SVG is refused —
+  it can carry script.
+- **The same picture** uploaded again by the same person is the same file.
+- **Who may open one** is whoever may read a note (or a version of one) that
+  shows it — a public note's images are public, a private note's are its
+  owner's — and the uploader, before any note uses it. Anybody else gets 404.
+- **An upload no note uses** is removed a week after it was uploaded: when the
+  server starts, and when its uploader uploads again.
+- **Where they live:** in Postgres (`files`, `bytea`), so the database backup
+  holds them; there is no volume.
+- Notes written before uploads keep their pasted `data:` images, and they
+  still show. [Moving them out](#moving-pasted-images-out-of-notes) is a
+  script.
+
+## Footnotes, callouts and math
+
+The editor's toolbar has a **Footnote**, a **Callout** and a **Formula**
+button for each.
+
+````md
+Event sourcing keeps every change.[^fowler] Replaying them rebuilds state.[^1]
+
+[^fowler]: [Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html), 2005.
+[^1]: A definition goes on over the lines indented under it.
+
+> [!WARNING]
+> Back up the database before migrating.
+
+> [!tip]- A title of its own, folded
+> Any Markdown in the body: lists, code, a chart.
+
+The sum $\sum_{i=1}^n i$ is
+
+$$
+\frac{n(n+1)}{2}
+$$
+````
+
+- **Footnotes** — `[^1]` or `[^name]`, and `[^1]: text` anywhere — are
+  numbered by first reference across the whole note, and listed after its
+  last section, outside every fold, each with a way back (↩) to its
+  references. A reference to an undefined label stays text; an unused
+  definition is still listed. Labels match case aside.
+- **Callouts** are GitHub's alerts — `NOTE`, `TIP`, `IMPORTANT`, `WARNING`,
+  `CAUTION`, in any case — each in a theme colour with its icon. Obsidian's
+  extras work too: words after the marker are the title, `-` folds it and
+  `+` makes it foldable but open (a `<details>`). Any other type is drawn as a
+  NOTE under its own name. The body is any Markdown, a chart included.
+- **Math** is TeX: `$…$` inline, `$$…$$` on lines of its own, or a fenced
+  `math` block. A price is not math, by pandoc's rules: the opening `$` is
+  not followed by a space, the closing `$` follows no space and comes before
+  no digit, and `\$` is a dollar. Never inside code. KaTeX turns it into
+  MathML, which the browser draws itself; a formula KaTeX cannot read shows
+  its source, marked as an error, and the note goes on.
+- **Search engines** get footnotes as a list at the end, a callout as a
+  quote with its type in bold, and a formula's TeX as code.
+
 ## Stack
 
 - **Server:** Python 3.12, FastAPI, asyncpg (raw SQL), pydantic, structlog.
   - The official MCP SDK serves `/api/mcp`.
-  - markdown-it and nh3 do the sanitized pre-render for crawlers.
+  - markdown-it (with mdit-py-plugins' footnotes and `$$` blocks) and nh3 do
+    the sanitized pre-render for crawlers.
 - **Client:** Vue 3, Vite, TypeScript, [@nuxt/ui](https://ui.nuxt.com) v4
   (through its Vite plugin), Tailwind v4, in the look of the author's other
   apps.
   - marked and DOMPurify render Markdown, and shiki highlights code.
   - d3-force draws the graph, d3-scale and d3-shape draw charts, and dagre
-    lays out flowcharts. The charts, the diagrams and shiki load only with a
-    note that needs them.
+    lays out flowcharts. KaTeX draws math, as MathML. The charts, the
+    diagrams, KaTeX and shiki load only with a note that needs them.
 - **Database:** PostgreSQL: full-text search for words, and `pg_trgm` for text
   inside words.
 - **Sign-in:** Google, limited to an allow-list of e-mails.
@@ -195,3 +290,28 @@ docker compose exec notes python scripts/import_sso_users.py \
 ```
 
 It lists any conflicts, and any `PRIVATE`-note owner still without an account.
+
+### Moving pasted images out of notes
+
+Before uploads, a picture pasted into the editor stayed in the note's text as
+a `data:` URI. `scripts/extract_images.py` stores each one as a file of the
+note's owner and puts its `/api/files/<id>` path where the URI was — in notes
+and in their versions in other languages. It is a dry run unless given
+`--apply`, and safe to run again:
+
+```sh
+docker compose exec notes python scripts/extract_images.py           # report only
+docker compose exec notes python scripts/extract_images.py --apply   # move them
+```
+
+It prints each note it would change, with how many images and how many bytes
+its text loses, then the totals. It leaves alone what an upload would refuse
+(an SVG, a broken URI), a `data:` URI inside code, deleted notes, and every
+note's `updated_at`; a note edited while it runs is reported and left for the
+next run.
+
+The images move from the notes' text, where they were base64 (a third larger
+than the picture) and indexed for search by their characters, into `files` at
+their own size: the database ends up smaller. The infrastructure's `pg_dumpall | gzip`
+backup stays about the size it was, since base64 and the dump's hex both
+compress back to roughly the pictures' bytes.

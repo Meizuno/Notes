@@ -74,8 +74,9 @@ class ApiTokenResolver(Protocol):
     Declared here and implemented in the token module, the asymmetric way
     Forma does it: the gate accepts a token without auth/ importing token/ —
     which would be a cycle, since token/'s routes are behind this very gate.
-    Speaks primitives for the same reason: (user id, e-mail), the e-mail so
-    the gate can ask the allow-list about the token's owner.
+    Speaks primitives for the same reason: (user id, e-mail, token name), the
+    e-mail so the gate can ask the allow-list about the token's owner, the
+    name so a change made through the token can say so in a note's history.
     """
 
-    async def resolve(self, raw: str) -> tuple[str, str] | None: ...
+    async def resolve(self, raw: str) -> tuple[str, str, str] | None: ...
