@@ -32,15 +32,27 @@
    colours that are not a property — code, charts, chips, the primary
    button — have their own rules per palette further down. */
 :root {
-  --app-backdrop: linear-gradient(165deg, #f1eee8 0%, #efede8 50%, #f2ede8 100%);
+  /* A desk a step deeper than the paper on it, so a card reads as a sheet
+     laid on it; the wash still leans a little warm at its ends. */
+  --app-backdrop: linear-gradient(165deg, #ede8df 0%, #ebe8e2 50%, #eee8e2 100%);
   /* What shows past an overscroll, the wash's last colour. */
-  --app-surface: #efece6;
-  --app-card-shadow: 0 1px 2px rgb(60 50 40 / 0.05), 0 22px 40px -28px rgb(60 50 40 / 0.35);
-  --ui-bg: #fdfcf9;
-  --ui-bg-muted: #f7f5f1;
-  --ui-bg-elevated: #f3f1ec;
-  --ui-border: #e8e4dd;
-  --ui-border-accented: #dad5cc;
+  --app-surface: #ece7e1;
+  /* A hairline gives a sheet its edge; the long faint shadow, its lift. */
+  --app-card-shadow: 0 0 0 1px rgb(70 55 35 / 0.07), 0 1px 2px rgb(60 50 40 / 0.05),
+    0 22px 40px -28px rgb(60 50 40 / 0.35);
+  --ui-bg: #fffdf9;
+  --ui-bg-muted: #f8f5f0;
+  --ui-bg-elevated: #f3efe8;
+  --ui-bg-accented: #e9e4db;
+  --ui-border: #e7e1d8;
+  --ui-border-accented: #d8d1c6;
+  /* Stone's greys warmed a touch, and the reading text half a step darker
+     than stone-700: crisp on the paper, still not black. */
+  --ui-text-dimmed: #a69d93;
+  --ui-text-muted: #776d63;
+  --ui-text-toned: #564e46;
+  --ui-text: #39342f;
+  --ui-text-highlighted: #1c1814;
   /* violet-600's hue at less chroma: quiet on paper, white text on it reads. */
   --ui-primary: oklch(55% 0.15 293);
   /* A link: the violet leaning towards the text, medium weight (prose.ts). */
@@ -69,6 +81,7 @@
   --ui-bg: #1f1d1b;
   --ui-bg-muted: #262422;
   --ui-bg-elevated: #2a2826;
+  --ui-bg-accented: #3a3632;
   --ui-border: #33302d;
   --ui-border-accented: #45413d;
   --ui-text-dimmed: #78716c;
@@ -102,6 +115,12 @@ html[data-palette="classic"] {
   --ui-bg: #fff;
   --ui-bg-muted: var(--ui-color-neutral-50);
   --ui-bg-elevated: var(--ui-color-neutral-100);
+  --ui-bg-accented: var(--ui-color-neutral-200);
+  --ui-text-dimmed: var(--ui-color-neutral-400);
+  --ui-text-muted: var(--ui-color-neutral-500);
+  --ui-text-toned: var(--ui-color-neutral-600);
+  --ui-text: var(--ui-color-neutral-700);
+  --ui-text-highlighted: var(--ui-color-neutral-900);
   --ui-border: var(--ui-color-neutral-200);
   --ui-border-accented: var(--ui-color-neutral-300);
   --ui-primary: var(--ui-color-primary-500);
@@ -120,6 +139,7 @@ html[data-palette="classic"].dark {
   --ui-bg-elevated: var(--ui-color-neutral-800);
   --ui-border: var(--ui-color-neutral-800);
   --ui-border-accented: var(--ui-color-neutral-700);
+  --ui-bg-accented: var(--ui-color-neutral-700);
   --ui-text-dimmed: var(--ui-color-neutral-500);
   --ui-text-muted: var(--ui-color-neutral-400);
   --ui-text-toned: var(--ui-color-neutral-300);
