@@ -46,3 +46,30 @@ class SlugTaken(DomainError):
     code = "slug_taken"
     status = 409
     status_message = "Conflict"
+
+
+class RevisionNotFound(NotFound):
+    """A kept state that is not the note's — or not there any more, gone with
+    the history's retention. Asked for only once the note itself was found."""
+
+    status_message = "Revision not found"
+
+    def __init__(self, revision: int | None = None) -> None:
+        super().__init__(
+            f"Revision {revision} not found" if revision else "Revision not found"
+        )
+
+
+class EditNotApplied(InvalidNote):
+    """A partial edit that cannot be made as asked: text to replace found no
+    times or several, a section that is not there. Nothing was written; the
+    message says which edit, so the caller can fix that one and try again."""
+
+    code = "edit_not_applied"
+
+
+class SectionNotFound(EditNotApplied):
+    """A section asked for by a heading or an anchor no heading of the note
+    has — or that several have. The message lists the anchors there are."""
+
+    code = "section_not_found"

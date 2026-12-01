@@ -25,6 +25,7 @@ declare module 'vue' {
     NoteBacklinks: typeof import('./src/components/NoteBacklinks.vue')['default']
     NoteContent: typeof import('./src/components/NoteContent.vue')['default']
     NoteForm: typeof import('./src/components/NoteForm.vue')['default']
+    NoteHistory: typeof import('./src/components/NoteHistory.vue')['default']
     NoteSection: typeof import('./src/components/NoteSection.vue')['default']
     NoteToc: typeof import('./src/components/NoteToc.vue')['default']
     NoteTocMenu: typeof import('./src/components/NoteTocMenu.vue')['default']

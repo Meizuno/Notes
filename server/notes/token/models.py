@@ -41,8 +41,9 @@ class ApiToken:
 
 @dataclass(frozen=True)
 class TokenOwner:
-    """Who a presented token turns out to be: the id it acts as, and the
-    address the allow-list is asked about."""
+    """Who a presented token turns out to be: the id it acts as, the
+    address the allow-list is asked about, and the token's own name."""
 
     user_id: str
     email: str
+    name: str = ""

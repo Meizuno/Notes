@@ -26,7 +26,10 @@ INSTRUCTIONS: Final = (
     "and sequenceDiagram, in Mermaid's syntax), links between notes as "
     "[text](/slug) that show as backlinks on the note linked to, headings "
     "that fold, task lists and tables. Call writing_guide before writing a "
-    "note with anything beyond plain text: it has the syntax and the limits."
+    "note with anything beyond plain text: it has the syntax and the limits. "
+    "To change part of a note, use edit_note rather than sending the whole "
+    "content back with update_note. Every change keeps the state it replaced: "
+    "list_revisions and restore_revision undo a bad one."
 )
 
 WRITING_GUIDE: Final = """\
@@ -158,4 +161,21 @@ styles, iframes and forms are removed.
 ## Finding notes
 list_notes' `query`: words in any order (a word also finds the words it
 begins), `"a quoted phrase"`, `#tag` and `status:draft` as filters.
+
+## Changing a note
+- For anything short of a rewrite, use edit_note: it sends only the change,
+  and cannot drop the parts of the note you did not mean to touch.
+  - `edits`: exact replacements, `{old_text, new_text}`, made in order. Each
+    old_text must occur exactly once: copy it from get_note, white space and
+    line breaks included, with enough around it to be unique. If one matches
+    0 or several times nothing is changed, and the error says which.
+  - `section` with `replace_section`: everything under a heading rewritten,
+    the heading kept. `section` is the heading's text or its anchor.
+  - `append`: text added at the end of `section`, or of the note — a log, a
+    journal. A list item after a list item continues the list.
+- get_note with `section` reads one section; update_note's `content` replaces
+  the whole text, for a rewrite.
+- History: every change keeps the state it replaced, attributed to whoever
+  made it and to your API token. list_revisions lists a note's, get_revision
+  reads one, restore_revision puts it back — and can be undone in its turn.
 """

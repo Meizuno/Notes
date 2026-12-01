@@ -8,6 +8,8 @@ Three dependencies, for three kinds of route:
 - `get_user_id` — writes and the account's own routes. 401 without a session.
 - `get_caller` — /api/mcp and /api/prompts/notes, which ai-chat reaches with a
   personal API token as `Authorization: Bearer`; a session works there too.
+  `get_principal` is the same door, and says which token it was: MCP's
+  writes are attributed to it in a note's history.
 
 A session is the access JWT — from `Authorization: Bearer` or the
 `notes_access` cookie — and, when that has lapsed, the `notes_refresh` cookie,
@@ -25,7 +27,7 @@ from notes.auth.api.dependencies import (
     get_rotate_session_use_case,
 )
 from notes.auth.exceptions import SessionExpired, Unauthorized
-from notes.auth.models import AllowList
+from notes.auth.models import AllowList, Principal
 from notes.auth.ports import AccessTokens, ApiTokenResolver
 from notes.auth.use_cases.rotate_session import (
     RotateSessionCommand,
@@ -119,14 +121,15 @@ async def get_user_id(
         raise Unauthorized() from expired
 
 
-async def get_caller(
+async def get_principal(
     request: Request,
     access_tokens: AccessTokens = Depends(get_access_tokens),
     rotate: RotateSessionUseCase = Depends(get_rotate_session_use_case),
     api_tokens: ApiTokenResolver = Depends(get_api_token_resolver),
     allowed: AllowList = Depends(get_allow_list),
-) -> str:
-    """A personal API token or a session; the user id either stands for.
+) -> Principal:
+    """A personal API token or a session: the user either stands for, and
+    the token's name when it was one.
 
     A token is checked against the allow-list on every use: taking an address
     off the list stops that person's tokens at once, not when they expire.
@@ -136,8 +139,13 @@ async def get_caller(
         owner = await api_tokens.resolve(presented)
         if owner is None:
             raise Unauthorized("that API token is not valid")
-        user_id, email = owner
+        user_id, email, name = owner
         if not allowed.admits(email):
             raise Unauthorized("that API token's owner is not allowed here")
-        return user_id
-    return await get_user_id(request, access_tokens, rotate)
+        return Principal(user_id, token=name)
+    return Principal(await get_user_id(request, access_tokens, rotate))
+
+
+async def get_caller(principal: Principal = Depends(get_principal)) -> str:
+    """The user id `get_principal` resolved, for a route that needs no more."""
+    return principal.user_id

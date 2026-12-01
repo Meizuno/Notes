@@ -13,6 +13,8 @@ class SaveTranslationCommand:
     title: str
     content: str = ""
     description: str | None = None
+    # The API token it comes through, by name; None for the app itself.
+    token: str | None = None
 
 
 class SaveTranslationUseCase:
@@ -22,6 +24,10 @@ class SaveTranslationUseCase:
 
     Returns the note in the version written. Refused (LanguageTaken) in the
     note's own language: that version is the note, edited by UpdateNote.
+
+    Every change to a version goes through it — the editor, MCP's
+    set_translation and edit_note, a restore — and the state it replaces is
+    kept as a revision, unless nothing changed.
     """
 
     def __init__(self, notes: NoteRepository) -> None:
@@ -34,7 +40,9 @@ class SaveTranslationUseCase:
             content=command.content,
             description=command.description,
         )
-        saved = await self._notes.save_translation(command.viewer, command.key, draft)
+        saved = await self._notes.save_translation(
+            command.viewer, command.key, draft, token=command.token
+        )
         if saved is None:
             raise NoteNotFound(command.key)
         return saved
@@ -45,12 +53,14 @@ class DeleteTranslationCommand:
     viewer: str
     key: str
     language: str
+    token: str | None = None
 
 
 class DeleteTranslationUseCase:
     """Removes one version in another language; the note and its other
     versions stay. A version that is not there reads as a note not found,
-    as a note the viewer may not edit does."""
+    as a note the viewer may not edit does. Its last state is kept in its
+    history, so a restore brings it back."""
 
     def __init__(self, notes: NoteRepository) -> None:
         self._notes = notes
@@ -58,7 +68,7 @@ class DeleteTranslationUseCase:
     async def execute(self, command: DeleteTranslationCommand) -> str:
         language = language_of(command.language)
         deleted = await self._notes.delete_translation(
-            command.viewer, command.key, language
+            command.viewer, command.key, language, token=command.token
         )
         if not deleted:
             raise NoteNotFound(command.key)

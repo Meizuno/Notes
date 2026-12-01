@@ -7,13 +7,23 @@ from typing import Any, cast
 import pytest
 
 from notes.mcp.guide import INSTRUCTIONS, WRITING_GUIDE
-from notes.mcp.tools import TOOL_SPECS, ToolCallRefused, VaultTools, call_tool
+from notes.mcp.tools import (
+    NOT_FOUND,
+    TOOL_SPECS,
+    ToolCallRefused,
+    VaultTools,
+    call_tool,
+)
 from notes.vault.models import Visibility
 from notes.vault.use_cases.create_note import CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteUseCase
+from notes.vault.use_cases.edit_note import EditNoteUseCase
 from notes.vault.use_cases.list_backlinks import ListBacklinksUseCase
 from notes.vault.use_cases.list_notes import ListNotesUseCase
+from notes.vault.use_cases.list_revisions import ListRevisionsUseCase
 from notes.vault.use_cases.read_note import ReadNoteUseCase
+from notes.vault.use_cases.read_revision import ReadRevisionUseCase
+from notes.vault.use_cases.restore_revision import RestoreRevisionUseCase
 from notes.vault.use_cases.tags import ListTagsUseCase
 from notes.vault.use_cases.translate_note import (
     DeleteTranslationUseCase,
@@ -50,7 +60,9 @@ NUXT_DESCRIPTIONS = {
         "user. A note may have versions in other languages: pass `language` to "
         "read the one in it, if there is one. The result says which version it is "
         "(`language`), the language the note was written in (`original_language`) "
-        "and every language it can be read in (`languages`)."
+        "and every language it can be read in (`languages`). Pass `section` (a "
+        "heading's text or anchor) to read only that part: the result then has "
+        "`section` {heading, anchor, content} in place of `content`."
     ),
     "create_note": (
         "Create a new note. `title` is required. `content` is CommonMark + GFM "
@@ -69,7 +81,9 @@ NUXT_DESCRIPTIONS = {
         "soft-deleted, or refers to a PRIVATE note owned by another user. Edits the "
         "note as written; a version in another language is written with "
         "set_translation. `language` corrects the language the note is written in. "
-        "`tags` replaces the note's tags; `status: null` clears its status."
+        "`tags` replaces the note's tags; `status: null` clears its status. To "
+        "change part of the content, use edit_note instead: it sends only the "
+        "change."
     ),
     "delete_note": (
         "Soft-delete a note by id. The row stays in the database with "
@@ -106,6 +120,38 @@ NUXT_DESCRIPTIONS = {
         "note. Errors if the id is not found or refers to a PRIVATE note owned by "
         "another user. Use get_note to read one of them in full."
     ),
+    # A change to part of a note, and its history: added with revisions.
+    "edit_note": (
+        "Change part of a note without sending all of it; prefer it to "
+        "update_note for anything short of a rewrite. `edits` are exact "
+        "replacements {old_text, new_text}, made in order: each old_text must "
+        "occur exactly once (copy it from get_note, white space included). If one "
+        "matches 0 or several times, the call fails, says which, and changes "
+        "nothing. `section` (a heading's text or anchor) with `replace_section` "
+        "rewrites everything under that heading; `append` adds markdown at the "
+        "end of `section`, or of the note without one — for logs and journals. "
+        "`title` renames it. `language` edits that version instead of the note as "
+        "written. Returns id, language, title and updated_at."
+    ),
+    "list_revisions": (
+        "A note's history, newest first: each earlier state a change replaced (up "
+        "to 100 per version). Items: id, created_at (when it was replaced), "
+        "author, via (web, or token: the API token named in `token`), language, "
+        "title, size (characters). `language` lists that version's history "
+        "instead of the note as written. Read one with get_revision; put it back "
+        "with restore_revision. Errors if you may not edit the note."
+    ),
+    "get_revision": (
+        "One earlier state of a note, from list_revisions: title, description and "
+        "content, and for the note as written its folder, tags, status and "
+        "visibility then."
+    ),
+    "restore_revision": (
+        "Put an earlier state of a note back, from list_revisions: its title, "
+        "description and content, and the folder, tags and status. Visibility and "
+        "sharing stay as they are. The state it replaces is kept in the history, "
+        "so a restore can be undone. Returns id, language, title and updated_at."
+    ),
     "writing_guide": (
         "How to write a note's content in this vault: the Markdown it draws, chart "
         "blocks (line, bar, area, pie, scatter from CSV), mermaid diagrams "
@@ -130,6 +176,10 @@ def _vault(notes: FakeNoteRepository) -> VaultTools:
         delete_translation=DeleteTranslationUseCase(notes),
         list_tags=ListTagsUseCase(notes),
         list_backlinks=ListBacklinksUseCase(notes),
+        edit_note=EditNoteUseCase(notes),
+        list_revisions=ListRevisionsUseCase(notes),
+        read_revision=ReadRevisionUseCase(notes),
+        restore_revision=RestoreRevisionUseCase(notes),
     )
 
 
@@ -621,3 +671,307 @@ class TestTheWritingGuide:
 
     def test_and_the_fold_marker_the_client_reads(self):
         assert "<!-- collapsed -->" in WRITING_GUIDE
+
+    def test_and_to_change_a_note_in_place_with_its_history_behind(self):
+        names = {spec.name for spec in TOOL_SPECS}
+        for tool in ("edit_note", "list_revisions", "get_revision", "restore_revision"):
+            assert tool in names
+            assert tool in WRITING_GUIDE
+        for argument in ("old_text", "new_text", "replace_section", "append"):
+            assert f"`{argument}`" in WRITING_GUIDE or argument in WRITING_GUIDE
+        assert "edit_note" in INSTRUCTIONS
+        assert "restore_revision" in INSTRUCTIONS
+
+
+# ── Partial edits and history ────────────────────────────────────────────────
+
+LOG = "Intro.\n\n## Log\n\n- day 1\n\n## Ideas\n\nNone yet.\n"
+
+
+class TestEditNote:
+    """edit_note against the fake: exact matches, all or nothing, sections."""
+
+    async def test_replaces_exact_text_and_answers_without_it(self):
+        notes = FakeNoteRepository()
+        note = notes.add(slug="n", content="Hello world, hello.")
+        result = await call_tool(
+            "edit_note",
+            {"id": note.id, "edits": [{"old_text": "world", "new_text": "there"}]},
+            "u",
+            _vault(notes),
+        )
+        assert list(result) == ["id", "language", "title", "updated_at"]
+        assert notes.rows[0].note.content == "Hello there, hello."
+
+    @pytest.mark.parametrize(
+        ("old_text", "said"),
+        [
+            ("nowhere", "edit 2 of 2: old_text was not found"),
+            # After the first edit: "1 two four".
+            ("o", "edit 2 of 2: old_text was found 2 times"),
+        ],
+    )
+    async def test_an_edit_that_does_not_match_once_changes_nothing(
+        self, old_text, said
+    ):
+        notes = FakeNoteRepository()
+        note = notes.add(slug="n", content="one two four")
+        result = await call_tool(
+            "edit_note",
+            {
+                "id": note.id,
+                "edits": [
+                    {"old_text": "one", "new_text": "1"},
+                    {"old_text": old_text, "new_text": "x"},
+                ],
+            },
+            "u",
+            _vault(notes),
+        )
+        assert result["error"].startswith(said)
+        assert result["error"].endswith("Nothing was changed.")
+        assert notes.rows[0].note.content == "one two four"
+        assert notes.updates == []
+
+    async def test_a_section_replaced_or_added_to(self):
+        notes = FakeNoteRepository()
+        note = notes.add(slug="n", content=LOG)
+        vault = _vault(notes)
+        await call_tool(
+            "edit_note",
+            {"id": note.id, "section": "log", "append": "- day 2"},
+            "u",
+            vault,
+        )
+        await call_tool(
+            "edit_note",
+            {"id": note.id, "section": "Ideas", "replace_section": "Many."},
+            "u",
+            vault,
+        )
+        await call_tool("edit_note", {"id": note.id, "append": "The end."}, "u", vault)
+        assert notes.rows[0].note.content == (
+            "Intro.\n\n## Log\n\n- day 1\n- day 2\n\n## Ideas\n\nMany.\n\nThe end.\n"
+        )
+
+    async def test_a_section_that_is_not_there_lists_those_that_are(self):
+        notes = FakeNoteRepository()
+        note = notes.add(slug="n", content=LOG)
+        result = await call_tool(
+            "edit_note",
+            {"id": note.id, "section": "Todo", "append": "x"},
+            "u",
+            _vault(notes),
+        )
+        assert result == {
+            "error": 'No section "Todo" in the note; its sections are: log, ideas.'
+        }
+
+    async def test_get_note_reads_one_section_apart_from_content(self):
+        notes = FakeNoteRepository()
+        note = notes.add(slug="n", title="Journal", content=LOG)
+        vault = _vault(notes)
+        result = await call_tool(
+            "get_note", {"id": note.id, "section": "## Log"}, "u", vault
+        )
+        assert list(result) == [
+            "id",
+            "slug",
+            "title",
+            "language",
+            "updated_at",
+            "section",
+        ]
+        assert result["section"] == {
+            "heading": "## Log",
+            "anchor": "log",
+            "content": "- day 1",
+        }
+        missing = await call_tool(
+            "get_note", {"id": note.id, "section": "nope"}, "u", vault
+        )
+        assert "its sections are: log, ideas" in missing["error"]
+
+    async def test_out_of_reach_is_not_found(self):
+        notes = FakeNoteRepository()
+        note = notes.add(slug="n", owner="u2", visibility=Visibility.PRIVATE)
+        result = await call_tool(
+            "edit_note", {"id": note.id, "append": "x"}, "u1", _vault(notes)
+        )
+        assert result == {"error": "Note not found"}
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            {"id": "n", "edits": [{"old_text": "a"}]},
+            {"id": "n", "edits": [{"old_text": "", "new_text": "b"}]},
+            {"id": "n", "title": ""},
+            {"id": "n", "language": "de", "append": "x"},
+        ],
+    )
+    async def test_arguments_off_the_schema_are_refused(self, arguments):
+        with pytest.raises(ToolCallRefused, match="Input validation error"):
+            await call_tool("edit_note", arguments, "u", _vault(FakeNoteRepository()))
+
+
+class TestHistoryTools:
+    async def test_list_read_and_restore(self):
+        notes = FakeNoteRepository()
+        notes.names["u"] = "Una"
+        note = notes.add(slug="n", title="Plan", content="the plan")
+        vault = _vault(notes)
+        await call_tool(
+            "update_note", {"id": note.id, "content": ""}, "u", vault, token="ai-chat"
+        )
+
+        listed = await call_tool("list_revisions", {"id": note.id}, "u", vault)
+        (row,) = listed["items"]
+        assert list(row) == [
+            "id",
+            "created_at",
+            "author",
+            "via",
+            "token",
+            "language",
+            "title",
+            "size",
+        ]
+        assert (row["author"], row["via"], row["token"], row["size"]) == (
+            "Una",
+            "token",
+            "ai-chat",
+            8,
+        )
+
+        full = await call_tool(
+            "get_revision", {"id": note.id, "revision": row["id"]}, "u", vault
+        )
+        assert (full["content"], full["visibility"], full["tags"]) == (
+            "the plan",
+            "PROTECTED",
+            [],
+        )
+
+        restored = await call_tool(
+            "restore_revision", {"id": note.id, "revision": row["id"]}, "u", vault
+        )
+        assert list(restored) == ["id", "language", "title", "updated_at"]
+        assert notes.rows[0].note.content == "the plan"
+
+    async def test_errors_a_model_can_act_on(self):
+        notes = FakeNoteRepository()
+        theirs = notes.add(slug="t", owner="u2", visibility=Visibility.PRIVATE)
+        mine = notes.add(slug="m")
+        vault = _vault(notes)
+        for tool, arguments in (
+            ("list_revisions", {"id": theirs.id}),
+            ("get_revision", {"id": theirs.id, "revision": 1}),
+            ("restore_revision", {"id": theirs.id, "revision": 1}),
+        ):
+            assert await call_tool(tool, arguments, "u1", vault) == NOT_FOUND
+        for tool in ("get_revision", "restore_revision"):
+            assert await call_tool(
+                tool, {"id": mine.id, "revision": 7}, "u1", vault
+            ) == {"error": "Revision 7 not found"}
+        with pytest.raises(ToolCallRefused, match="Input validation error"):
+            await call_tool(
+                "get_revision", {"id": mine.id, "revision": "7"}, "u", vault
+            )
+
+
+@pytest.mark.usefixtures("pool")
+class TestEveryWriteIsTheTokens:
+    """Through MCP with an API token, every write keeps what it replaced and
+    says which token made the change."""
+
+    async def test_on_every_write_tool(self, client, pool):
+        await add_user(pool, "bob", "bob@example.com")
+        await sign_in(client, "bob@example.com")
+        raw = (await client.post("/api/tokens", json={"name": "ai-chat"})).json()[
+            "token"
+        ]
+        client.cookies.clear()
+        bearer = {"Authorization": f"Bearer {raw}"}
+        created, _ = await _tool(
+            client,
+            "create_note",
+            {"title": "Log", "content": "## Days\n\n- 1"},
+            **bearer,
+        )
+        note = created["id"]
+
+        await _tool(client, "update_note", {"id": note, "title": "Journal"}, **bearer)
+        await _tool(
+            client,
+            "edit_note",
+            {"id": note, "section": "days", "append": "- 2"},
+            **bearer,
+        )
+        await _tool(
+            client,
+            "set_translation",
+            {"id": note, "language": "uk", "title": "Журнал", "content": "Один"},
+            **bearer,
+        )
+        await _tool(
+            client,
+            "set_translation",
+            {"id": note, "language": "uk", "title": "Журнал", "content": "Два"},
+            **bearer,
+        )
+        await _tool(
+            client, "delete_translation", {"id": note, "language": "uk"}, **bearer
+        )
+
+        own, _ = await _tool(client, "list_revisions", {"id": note}, **bearer)
+        assert [(r["title"], r["token"], r["author"]) for r in own["items"]] == [
+            ("Journal", "ai-chat", "Bob"),
+            ("Log", "ai-chat", "Bob"),
+        ]
+        version, _ = await _tool(
+            client, "list_revisions", {"id": note, "language": "uk"}, **bearer
+        )
+        assert [(r["size"], r["via"]) for r in version["items"]] == [
+            (3, "token"),
+            (4, "token"),
+        ]
+
+        oldest = own["items"][-1]["id"]
+        restored, _ = await _tool(
+            client, "restore_revision", {"id": note, "revision": oldest}, **bearer
+        )
+        assert restored["title"] == "Log"
+        again, _ = await _tool(client, "list_revisions", {"id": note}, **bearer)
+        assert again["items"][0]["token"] == "ai-chat"
+        assert len(again["items"]) == 3
+
+        # And in the app it reads as the token's, by name.
+        await sign_in(client, "bob@example.com")
+        rows = (await client.get(f"/api/notes/{note}/revisions")).json()
+        assert {(r["via"], r["token"], r["yours"]) for r in rows} == {
+            ("token", "ai-chat", True)
+        }
+
+    async def test_a_session_is_the_app(self, client, pool):
+        await add_note(pool, slug="n", content="x")
+        await sign_in(client, "dev@example.com")
+        note_id = await pool.fetchval("SELECT id::text FROM notes")
+        await _tool(client, "edit_note", {"id": note_id, "append": "y"})
+        listed, _ = await _tool(client, "list_revisions", {"id": note_id})
+        assert [(r["via"], r["token"]) for r in listed["items"]] == [("web", None)]
+
+
+@pytest.mark.usefixtures("pool")
+class TestTheNewToolsAreTimed:
+    async def test_each_by_its_own_name(self, client, pool):
+        await add_note(pool, slug="n", content="x")
+        await sign_in(client, "dev@example.com")
+        note_id = await pool.fetchval("SELECT id::text FROM notes")
+        await _tool(client, "edit_note", {"id": note_id, "append": "y"})
+        await _tool(client, "list_revisions", {"id": note_id})
+        await _tool(client, "get_revision", {"id": note_id, "revision": 1})
+        await _rpc(client, "tools/call", {"name": "restore_revision", "arguments": {}})
+
+        for tool in ("edit_note", "list_revisions", "get_revision"):
+            assert _calls(client, tool=tool, outcome="ok") == 1, tool
+        assert _calls(client, tool="restore_revision", outcome="refused") == 1

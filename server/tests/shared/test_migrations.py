@@ -19,7 +19,7 @@ pytestmark = pytest.mark.usefixtures("pool")
 
 PRISMA = Path(__file__).resolve().parents[1] / "fixtures" / "prisma"
 
-LATEST = 6
+LATEST = 7
 
 # `\d+ notes` of the production copy, as information_schema reads it.
 EXPECTED_COLUMNS = [

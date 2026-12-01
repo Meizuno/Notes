@@ -40,6 +40,14 @@ read, create, edit and delete notes.
   personal API token. Its `writing_guide` tool tells the model how to write a
   note the app draws in full: charts, diagrams, links between notes, folds,
   tags.
+- **History:** every change to a note, in any of its languages, keeps how it
+  read before — who made the change, and through which API token when an
+  agent did. Whoever may edit the note sees the list beside its edit and
+  delete actions, compares a version with the note as it is now, line by
+  line, and restores it; a restore can be undone in its turn. ai-chat changes
+  part of a note with `edit_note` (exact replacements, a section, text added
+  at the end) instead of sending all of it back, and can undo a change with
+  `list_revisions` and `restore_revision`.
 
 The note-taking experience is inspired by **[Obsidian](https://obsidian.md)**.
 Where Obsidian is a local-first, single-user desktop app, this is a web,

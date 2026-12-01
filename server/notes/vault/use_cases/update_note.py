@@ -19,6 +19,9 @@ class UpdateNoteCommand:
     language: str | Unset = UNSET
     tags: tuple[str, ...] | Unset = UNSET
     status: str | Unset | None = UNSET
+    # The API token the change comes through, by name: what its revision is
+    # attributed to besides the viewer. None for the app itself.
+    token: str | None = None
 
 
 class UpdateNoteUseCase:
@@ -27,6 +30,10 @@ class UpdateNoteUseCase:
     Any signed-in user may edit any PUBLIC or PROTECTED note — the shared
     workspace — but another user's PRIVATE note is out of reach, and reads
     as not found.
+
+    The door every change to the note as written goes through — the editor,
+    MCP's update_note and edit_note, a restore — so the state it replaces is
+    always kept as a revision (NoteRepository.update), unless nothing changed.
     """
 
     def __init__(self, notes: NoteRepository) -> None:
@@ -44,7 +51,9 @@ class UpdateNoteUseCase:
             tags=command.tags,
             status=command.status,
         )
-        updated = await self._notes.update(command.viewer, command.key, changes)
+        updated = await self._notes.update(
+            command.viewer, command.key, changes, token=command.token
+        )
         if updated is None:
             raise NoteNotFound(command.key)
         return updated

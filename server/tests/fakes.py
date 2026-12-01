@@ -18,6 +18,9 @@ from notes.token.models import ApiToken, TokenOwner
 from notes.vault.exceptions import LanguageTaken, SlugTaken
 from notes.vault.links import first_context, in_title_order
 from notes.vault.models import (
+    REVISION_CHARACTERS_KEPT,
+    REVISIONS_ALWAYS_KEPT,
+    REVISIONS_KEPT,
     Backlink,
     Criteria,
     Note,
@@ -26,11 +29,14 @@ from notes.vault.models import (
     NoteListItem,
     NotePage,
     NoteSummary,
+    Revision,
+    RevisionSummary,
     Term,
     TranslationDraft,
     Visibility,
     parse_search,
     search_filters,
+    unfolded,
 )
 
 _UUID = re.compile(
@@ -145,6 +151,11 @@ class FakeNoteRepository:
         self.race_for: set[str] = set()
         # Raised by update, to prove the use case does not swallow it.
         self.fail_update_with: Exception | None = None
+        # The history: every kept state, oldest first, and the names the
+        # users table would give their authors.
+        self.history: list[Revision] = []
+        self.names: dict[str, str] = {}
+        self._revision_ids = 0
 
     # The rule, again — the same one vault/repositories.py writes in SQL.
     @staticmethod
@@ -356,7 +367,9 @@ class FakeNoteRepository:
         self.rows.append(StoredNote(note, owner))
         return note
 
-    async def update(self, viewer: str, key: str, changes: NoteChanges) -> Note | None:
+    async def update(
+        self, viewer: str, key: str, changes: NoteChanges, *, token: str | None = None
+    ) -> Note | None:
         self.updates.append((viewer, key, changes))
         if self.fail_update_with is not None:
             raise self.fail_update_with
@@ -369,18 +382,27 @@ class FakeNoteRepository:
                     if fields["language"] in row.translations:
                         raise LanguageTaken("has a version in that language")
                     fields["original_language"] = fields["language"]
+                prior = row.note
                 self._clock.advance(timedelta(seconds=1))
                 row.note = replace(row.note, **fields, updated_at=self._clock.now())
+                if _state(prior, original=True) != _state(row.note, original=True):
+                    self._keep(prior, viewer, token, original=True)
                 return row.version(None)
         return None
 
     async def save_translation(
-        self, viewer: str, key: str, draft: TranslationDraft
+        self,
+        viewer: str,
+        key: str,
+        draft: TranslationDraft,
+        *,
+        token: str | None = None,
     ) -> Note | None:
         for row in self.rows:
             if self._matches(row, key) and self._visible(row, viewer):
                 if draft.language == row.note.original_language:
                     raise LanguageTaken(f"The note is written in {draft.language}")
+                prior = row.translations.get(draft.language)
                 self._clock.advance(timedelta(seconds=1))
                 row.translations[draft.language] = replace(
                     row.note,
@@ -390,8 +412,81 @@ class FakeNoteRepository:
                     updated_at=self._clock.now(),
                     language=draft.language,
                 )
+                written = row.translations[draft.language]
+                if prior is not None and _state(prior, original=False) != _state(
+                    written, original=False
+                ):
+                    self._keep(prior, viewer, token, original=False)
                 return row.version(draft.language)
         return None
+
+    def _keep(
+        self, state: Note, viewer: str, token: str | None, *, original: bool
+    ) -> None:
+        """The state a write replaced, kept as the SQL keeps it, and the
+        version's history cut to what retention allows."""
+        self._revision_ids += 1
+        self.history.append(
+            Revision(
+                id=self._revision_ids,
+                note_id=state.id,
+                language=state.language,
+                original=original,
+                created_at=self._clock.now(),
+                author_id=viewer,
+                author=self.names.get(viewer),
+                token=token,
+                title=state.title,
+                size=len(state.content),
+                description=state.description,
+                content=state.content,
+                folder=state.folder if original else None,
+                tags=state.tags if original else None,
+                status=state.status if original else None,
+                visibility=state.visibility if original else None,
+                is_shared=state.is_shared if original else None,
+            )
+        )
+        newest = [
+            r
+            for r in reversed(self.history)
+            if r.note_id == state.id
+            and r.original == original
+            and (original or r.language == state.language)
+        ]
+        characters = 0
+        for n, revision in enumerate(newest, 1):
+            characters += revision.size
+            if n > REVISIONS_KEPT or (
+                n > REVISIONS_ALWAYS_KEPT and characters > REVISION_CHARACTERS_KEPT
+            ):
+                self.history.remove(revision)
+
+    async def revisions(
+        self, viewer: str, key: str, language: str | None = None
+    ) -> list[RevisionSummary] | None:
+        note = await self.find(viewer, key)
+        if note is None:
+            return None
+        original = language is None or language == note.original_language
+        return [
+            r
+            for r in reversed(self.history)
+            if r.note_id == note.id
+            and r.original == original
+            and (original or r.language == language)
+        ]
+
+    async def revision(
+        self, viewer: str, key: str, revision_id: int
+    ) -> Revision | None:
+        note = await self.find(viewer, key)
+        if note is None:
+            return None
+        return next(
+            (r for r in self.history if r.id == revision_id and r.note_id == note.id),
+            None,
+        )
 
     async def tag_counts(self, viewer: str | None) -> list[tuple[str, int]]:
         counts: dict[str, int] = {}
@@ -429,10 +524,15 @@ class FakeNoteRepository:
             for n in found[:limit]
         ]
 
-    async def delete_translation(self, viewer: str, key: str, language: str) -> bool:
+    async def delete_translation(
+        self, viewer: str, key: str, language: str, *, token: str | None = None
+    ) -> bool:
         for row in self.rows:
             if self._matches(row, key) and self._visible(row, viewer):
-                return row.translations.pop(language, None) is not None
+                gone = row.translations.pop(language, None)
+                if gone is not None:
+                    self._keep(gone, viewer, token, original=False)
+                return gone is not None
         return False
 
     async def soft_delete(self, viewer: str, key: str) -> bool:
@@ -442,6 +542,23 @@ class FakeNoteRepository:
                 row.deleted = True
                 return True
         return False
+
+
+def _state(note: Note, *, original: bool) -> tuple[object, ...]:
+    """What a revision holds of a version, as the SQL compares it: a write
+    that leaves all of it as it was keeps nothing."""
+    text = (note.title, note.description, unfolded(note.content))
+    if not original:
+        return text
+    return (
+        *text,
+        note.folder,
+        note.tags,
+        note.status,
+        note.visibility,
+        note.is_shared,
+        note.original_language,
+    )
 
 
 # ── auth ─────────────────────────────────────────────────────────────────────
@@ -579,6 +696,8 @@ class FakeTokenRepository:
                 continue
             token.last_used_at = now
             return TokenOwner(
-                user_id=token.user_id, email=self.emails.get(token.user_id, "")
+                user_id=token.user_id,
+                email=self.emails.get(token.user_id, ""),
+                name=token.name,
             )
         return None

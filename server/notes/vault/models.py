@@ -6,7 +6,12 @@ from enum import Enum, StrEnum
 from typing import Final
 
 from notes.shared.text import js_length, trim
-from notes.vault.exceptions import InvalidNote, LanguageNotSupported, TitleRequired
+from notes.vault.exceptions import (
+    EditNotApplied,
+    InvalidNote,
+    LanguageNotSupported,
+    TitleRequired,
+)
 
 TITLE_MAX: Final = 300
 
@@ -547,3 +552,128 @@ def make_excerpts(content: str, search: str | None = None) -> str | None:
         + " … ".join(" ".join(content[start:end].split()) for start, end in merged)
         + ("…" if merged[-1][1] < len(content) else "")
     )
+
+
+# ── History ──────────────────────────────────────────────────────────────────
+
+# How much of a version's history is kept (repositories._keep_revision): the
+# newest REVISIONS_KEPT states, fewer when they are large. Past
+# REVISION_CHARACTERS_KEPT characters, counted from the newest, the older
+# states go — but the newest REVISIONS_ALWAYS_KEPT stay whatever their size.
+# A note with images pasted in as data URIs is megabytes a state, and a
+# hundred of those would be most of the database.
+REVISIONS_KEPT: Final = 100
+REVISIONS_ALWAYS_KEPT: Final = 10
+REVISION_CHARACTERS_KEPT: Final = 20_000_000
+
+
+# A heading's fold marker, and the blanks before it: what the note view writes
+# when a section is folded or opened (client lib/markdown-source.ts). It is
+# kept in the text but is the view's state, never shown.
+_FOLD_MARKER: Final = re.compile(r"[ \t]*<!--\s*collapsed\s*-->")
+
+
+def unfolded(content: str) -> str:
+    """The text as a reader reads it, whichever sections are folded: what a
+    revision is compared by. Folding or opening a section saves the note, and
+    a history of clicks on headings would push out the changes worth going
+    back to. repositories._STATE_OF says the same in SQL."""
+    return _FOLD_MARKER.sub("", content)
+
+
+@dataclass(frozen=True)
+class RevisionSummary:
+    """A state of one version of a note that a change replaced: a row of the
+    version's history, without its text.
+
+    `original` says whose state it is — the note as written, or its version
+    in `language`. `created_at` is when the change that replaced it was made,
+    `author_id` who made it (`author` their name, where the vault knows it),
+    and `token` the name of the API token it came through — None when it was
+    made in the app. `size` is the text's length, in characters.
+    """
+
+    id: int
+    note_id: str
+    language: str
+    original: bool
+    created_at: datetime
+    author_id: str
+    author: str | None
+    token: str | None
+    title: str
+    size: int
+
+    @property
+    def via(self) -> str:
+        """How the change was made: "web" in the app, "token" through an API
+        token (MCP, ai-chat)."""
+        return "web" if self.token is None else "token"
+
+
+@dataclass(frozen=True)
+class Revision(RevisionSummary):
+    """A kept state in full: what a restore writes back.
+
+    The folder, tags, status, visibility and sharing are the note's, kept
+    with a state of the note as written; a version in another language has
+    none of its own, and they are None there.
+    """
+
+    description: str | None
+    content: str
+    folder: str | None = None
+    tags: tuple[str, ...] | None = None
+    status: str | None = None
+    visibility: Visibility | None = None
+    is_shared: bool | None = None
+
+
+@dataclass(frozen=True)
+class TextEdit:
+    """One exact replacement in a note's text: `old_text`, found once, becomes
+    `new_text`."""
+
+    old_text: str
+    new_text: str
+
+
+def _occurrences(text: str, part: str) -> int:
+    """How many places `part` starts in `text`, overlapping ones included:
+    "aa" is in "aaa" twice, and which of the two an edit meant is not said."""
+    count = 0
+    at = text.find(part)
+    while at >= 0:
+        count += 1
+        at = text.find(part, at + 1)
+    return count
+
+
+def apply_edits(content: str, edits: Sequence[TextEdit]) -> str:
+    """The text with every edit made, in order, each to the text as the ones
+    before it left it.
+
+    All or nothing, as a code editor's replace: an edit whose old_text is not
+    there exactly once raises EditNotApplied, naming it and how often it was
+    found, and none of them is made.
+    """
+    total = len(edits)
+    for number, edit in enumerate(edits, 1):
+        which = f"edit {number} of {total}" if total > 1 else "the edit"
+        if not edit.old_text:
+            raise EditNotApplied(f"{which}: old_text is empty")
+        found = _occurrences(content, edit.old_text)
+        if found == 0:
+            raise EditNotApplied(
+                f"{which}: old_text was not found. It must match the text"
+                " exactly, white space and line breaks included; read the"
+                " note again with get_note. Nothing was changed."
+            )
+        if found > 1:
+            raise EditNotApplied(
+                f"{which}: old_text was found {found} times. Include more of"
+                " the text around it so that it matches once. Nothing was"
+                " changed."
+            )
+        content = content.replace(edit.old_text, edit.new_text, 1)
+    return content

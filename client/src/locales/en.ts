@@ -304,6 +304,46 @@ const en = {
     copy: "Copy code",
     copied: "Copied",
   },
+  // A note's history (NoteHistory.vue): how a version read before each
+  // change, compared with now, and put back.
+  history: {
+    open: "History",
+    title: "History",
+    description: "How this note read before each change, newest first.",
+    descriptionVersion: "How the version {language} read before each change, newest first.",
+    empty: "No earlier versions yet. Every change keeps here how the note read before it.",
+    failed: "The history could not be loaded.",
+    notAllowed: "Only whoever may edit this note can see its history.",
+    retry: "Try again",
+    you: "you",
+    someone: "Someone",
+    changedBy: "Changed by {who}",
+    tokenTitle: "Changed through the API token “{token}”",
+    size: { one: "{n} character", other: "{n} characters" } as Plural,
+    pick: "Pick a version to compare it with the note as it is now.",
+    detail: "As it read before the change on {when}",
+    legendOld: "This version",
+    legendNow: "Now",
+    same: "The text is the same as now.",
+    unchanged: { one: "{n} unchanged line", other: "{n} unchanged lines" } as Plural,
+    fields: {
+      title: "Title",
+      description: "Description",
+      folder: "Folder",
+      tags: "Tags",
+      status: "Status",
+      visibility: "Visibility",
+    },
+    none: "none",
+    notRestored: "stays as it is",
+    restore: "Restore",
+    restoreTitle: "Restore this version?",
+    restoreDescription:
+      "The note goes back to how it read before the change on {when}. What it says now is kept in its history, so this can be undone. Who may read it stays as it is.",
+    restored: "Version restored",
+    restoreFailed: "It could not be restored",
+    back: "All versions",
+  },
 };
 
 export default en;

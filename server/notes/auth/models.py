@@ -149,3 +149,13 @@ class GoogleProfile:
     name: str = ""
     picture: str = ""
     email_verified: bool = False
+
+
+@dataclass(frozen=True)
+class Principal:
+    """Whom a request acts for, and through what: the user, and the name of
+    the personal API token it came with — None for a session. What a change
+    to a note is attributed to in its history."""
+
+    user_id: str
+    token: str | None = None
