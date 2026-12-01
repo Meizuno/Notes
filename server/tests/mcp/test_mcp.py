@@ -109,7 +109,8 @@ NUXT_DESCRIPTIONS = {
     "writing_guide": (
         "How to write a note's content in this vault: the Markdown it draws, chart "
         "blocks (line, bar, area, pie, scatter from CSV), mermaid diagrams "
-        "(flowchart, sequence), links between notes that "
+        "(flowchart, sequence), footnotes for sources, callouts (note, tip, "
+        "important, warning, caution), math in TeX, links between notes that "
         "become backlinks, folding headings, tasks, the HTML allowed, and what "
         "tags, status and language are for. Read it before writing anything beyond "
         "plain text."
@@ -621,3 +622,49 @@ class TestTheWritingGuide:
 
     def test_and_the_fold_marker_the_client_reads(self):
         assert "<!-- collapsed -->" in WRITING_GUIDE
+
+    def test_says_the_callout_types_the_client_draws(self):
+        # The client's list is this constant (tests/shared/test_callouts.py).
+        from notes.shared.callouts import CALLOUT_TYPES
+
+        assert "## Callouts" in WRITING_GUIDE
+        for callout_type in CALLOUT_TYPES:
+            assert f"`[!{callout_type.upper()}]`" in WRITING_GUIDE
+            assert f"[!{callout_type.upper()}]" in INSTRUCTIONS
+        assert "> [!note]- " in WRITING_GUIDE
+        assert "+` makes it foldable" in WRITING_GUIDE
+
+    def test_its_callout_examples_are_callouts(self):
+        from notes.shared.api.seo import render_markdown
+
+        example = WRITING_GUIDE.split("## Callouts", 1)[1].split("```md\n", 1)[1]
+        html = render_markdown(example.split("```", 1)[0])
+        assert html.count("<blockquote>") == 3
+        for label in ("Warning:", "Tip:", "Note:"):
+            assert f"<strong>{label}</strong>" in html
+        assert "[!" not in html
+
+    def test_says_how_footnotes_are_written_and_where_sources_go(self):
+        from notes.shared.api.seo import render_markdown
+
+        assert "## Footnotes" in WRITING_GUIDE
+        assert "[^1]" in INSTRUCTIONS
+        assert 'rather than in a hand-made "Sources"' in WRITING_GUIDE
+        example = WRITING_GUIDE.split("## Footnotes", 1)[1].split("```md\n", 1)[1]
+        html = render_markdown(example.split("```", 1)[0])
+        assert html.count("<sup>") == 2
+        assert html.count("<li>") == 2
+        assert "<p>A second paragraph is indented too.</p>" in html
+
+    def test_says_how_math_is_written_and_that_prices_stay_text(self):
+        from notes.shared.api.seo import render_markdown
+
+        assert "## Math" in WRITING_GUIDE
+        assert "$…$" in INSTRUCTIONS
+        assert "`$E = mc^2$`" in WRITING_GUIDE
+        assert '"it costs $5\n  and $10" is not math' in WRITING_GUIDE
+        example = WRITING_GUIDE.split("## Math", 1)[1].split("```md\n", 1)[1]
+        html = render_markdown(example.split("```", 1)[0])
+        assert html == (
+            "<pre><code>\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}</code></pre>\n"
+        )

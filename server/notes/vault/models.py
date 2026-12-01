@@ -5,6 +5,7 @@ from datetime import datetime
 from enum import Enum, StrEnum
 from typing import Final
 
+from notes.shared.callouts import CALLOUT_MARKER
 from notes.shared.text import js_length, trim
 from notes.vault.exceptions import InvalidNote, LanguageNotSupported, TitleRequired
 
@@ -478,6 +479,21 @@ EXCERPTS_MAX: Final = 3
 EXCERPT_CONTEXT: Final = 80
 
 
+# What marks a block out and is never read as words: a callout's `[!TYPE]`
+# after its quote's `>`, the `$$` around a formula, a footnote's `[^label]`
+# and its definition's `[^label]:`. A snippet leaves them out, as the client
+# leaves out a heading's `#` and a quote's `>` when it shows one.
+_UNREAD: Final = re.compile(
+    rf"(>[ \t]*){CALLOUT_MARKER}[ \t]*|\[\^[^\s\[\]]+\](?::[ \t]*)?|(?<!\\)\$\$"
+)
+
+
+def readable(content: str) -> str:
+    """A note's text without the markers of its callouts, display math and
+    footnotes."""
+    return _UNREAD.sub(lambda found: found[1] or "", content)
+
+
 def _first(content: str, text: str) -> int:
     return content.lower().find(text.lower())
 
@@ -487,10 +503,11 @@ def make_snippet(content: str, search: str | None = None) -> str | None:
 
     Search-aware: a window of forty characters either side of the first match
     of any of the search's terms, else the first hundred and twenty. None for
-    an empty note.
+    an empty note. Read without the markers no reader sees (`readable`).
     """
     if not content:
         return None
+    content = readable(content)
     found = [
         (index, len(term.text))
         for term in parse_search(search)
@@ -521,6 +538,7 @@ def make_excerpts(content: str, search: str | None = None) -> str | None:
     """
     if not content:
         return None
+    content = readable(content)
     spans: list[tuple[int, int]] = []
     for term in parse_search(search):
         index = _first(content, term.text)

@@ -15,6 +15,9 @@ white space or the end — so `/ddd` is not a link to `/ddd-overview`. The slug
 is matched exactly, as the server finds a note by it; a UUID in any case, as
 Postgres reads one.
 
+A link in a footnote's text (`[^1]: See [text](/slug).`) is a link like any
+other; the words shown around it are the footnote's, its `[^1]:` left out.
+
 What a reader sees as code is not a link: a fenced block and a code span
 are read as blank, and so is an HTML comment. An indented code block is not,
 deliberately: four spaces in are just as often a nested list, and a link in
@@ -33,6 +36,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Final
 
+from notes.shared.callouts import CALLOUT_MARKER
 from notes.vault.models import Backlink
 
 # About how long a context may be, in characters, ellipses included.
@@ -220,13 +224,17 @@ def _mentions(content: str, slug: str, note_id: str) -> bool:
 
 # ── The words around it ──────────────────────────────────────────────────────
 
-# What a line of Markdown starts with that is not words: a quote, a list
-# item, a task box, a heading.
+# What a line of Markdown starts with that is not words: a quote (and a
+# callout's [!TYPE] after it), a list item, a task box, a heading, a
+# footnote's [^label]: before its text.
+_FOOTNOTE: Final = r"\[\^[^\s\[\]]+\]:"
 _MARKER: Final = re.compile(
-    r"[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])|\[[ xX]\](?=[ \t])"
-    r"|#{1,6}(?=[ \t]|$))[ \t]*"
+    rf"[ \t]*(?:>(?:[ \t]*{CALLOUT_MARKER})?|[-*+](?=[ \t])|\d{{1,9}}[.)](?=[ \t])"
+    rf"|\[[ xX]\](?=[ \t])|{_FOOTNOTE}|#{{1,6}}(?=[ \t]|$))[ \t]*"
 )
-_STARTS_BLOCK: Final = re.compile(r"[ \t]*(?:[>|]|[-*+][ \t]|\d{1,9}[.)][ \t]|#)")
+_STARTS_BLOCK: Final = re.compile(
+    rf"[ \t]*(?:[>|]|[-*+][ \t]|\d{{1,9}}[.)][ \t]|#|{_FOOTNOTE})"
+)
 _TABLE_ROW: Final = re.compile(r"[ \t]*\|")
 
 _CODE_SPAN: Final = re.compile(r"(`+)(.+?)(?<!`)\1(?!`)", re.DOTALL)

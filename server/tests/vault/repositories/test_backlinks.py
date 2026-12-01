@@ -52,6 +52,21 @@ class TestWhatLinks:
         assert inline.context == "See the book."
         assert inline.context[slice(*inline.link)] == "the book"
 
+    async def test_a_link_in_a_footnote_or_a_callout_is_a_link(self, pool, notes):
+        await add_note(pool, slug="ddd")
+        await add_note(
+            pool,
+            slug="cited",
+            content="A claim.[^1]\n\n[^1]: Evans, [the blue book](/ddd), 2003.",
+        )
+        await add_note(pool, slug="boxed", content="> [!tip] Read [DDD](/ddd) first")
+        found = await notes.backlinks("u", "ddd")
+        assert found is not None
+        assert [(b.slug, b.context) for b in found] == [
+            ("boxed", "Read DDD first"),
+            ("cited", "Evans, the blue book, 2003."),
+        ]
+
     async def test_the_note_by_its_id_finds_the_same(self, pool, notes):
         target = await add_note(pool, slug="ddd")
         await add_note(pool, slug="a", content="[x](/ddd)")
