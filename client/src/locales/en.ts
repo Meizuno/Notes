@@ -309,6 +309,14 @@ const en = {
     link: "insert the link",
     close: "close",
   },
+  // Taking notes out: one as a file, the page on paper, a folder as a zip.
+  export: {
+    menu: "More actions",
+    markdown: "Download as Markdown",
+    print: "Print / PDF",
+    folder: "Export folder",
+    all: "Export all notes",
+  },
 };
 
 export default en;

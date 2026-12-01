@@ -13,6 +13,7 @@ import { useSearch } from "./composables/useSearch";
 import { useSidebar } from "./composables/useSidebar";
 import { useVault } from "./composables/useVault";
 import { currentLocale, t } from "./lib/i18n";
+import { installPrintSetup } from "./lib/print";
 
 const route = useRoute();
 const router = useRouter();
@@ -53,6 +54,8 @@ function onShortcut(e: KeyboardEvent) {
   requestFocus();
 }
 onMounted(() => window.addEventListener("keydown", onShortcut));
+// The print stylesheet's helper: light colours and open <details> on paper.
+onBeforeUnmount(installPrintSetup());
 
 // Nuxt UI's own words (a close button's label, "No data") in the same
 // language as ours.

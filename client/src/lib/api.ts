@@ -98,6 +98,13 @@ export const api = {
   listTags: () => apiFetch<TagCount[]>("/api/tags"),
   /** Notes sharing a tag with this one, the most in common first. */
   getRelated: (key: string) => apiFetch<TreeNote[]>(`${notePath(key)}/related`),
+  /**
+   * GET /api/export: the zip of Markdown files the reader may export — a
+   * folder's and below, or the whole vault's. An address for the browser
+   * to download from, not a fetch: it streams the archive to disk itself.
+   */
+  exportUrl: (folder?: string) =>
+    withBase(folder ? `/api/export?folder=${encodeURIComponent(folder)}` : "/api/export"),
 
   /**
    * GET /api/notes, read as the stream it is: `{meta}` first, then one

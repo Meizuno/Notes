@@ -283,6 +283,13 @@ const uk: Messages = {
     link: "вставити посилання",
     close: "закрити",
   },
+  export: {
+    menu: "Інші дії",
+    markdown: "Завантажити як Markdown",
+    print: "Друк / PDF",
+    folder: "Експортувати папку",
+    all: "Експортувати всі нотатки",
+  },
 };
 
 export default uk;

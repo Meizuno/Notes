@@ -283,6 +283,13 @@ const cs: Messages = {
     link: "vložit odkaz",
     close: "zavřít",
   },
+  export: {
+    menu: "Další akce",
+    markdown: "Stáhnout jako Markdown",
+    print: "Tisk / PDF",
+    folder: "Exportovat složku",
+    all: "Exportovat všechny poznámky",
+  },
 };
 
 export default cs;

@@ -5,6 +5,7 @@ import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import NoteBacklinks from "../components/NoteBacklinks.vue";
 import NoteContent from "../components/NoteContent.vue";
+import NoteExportMenu from "../components/NoteExportMenu.vue";
 import NoteForm from "../components/NoteForm.vue";
 import NoteToc from "../components/NoteToc.vue";
 import NoteTocMenu from "../components/NoteTocMenu.vue";
@@ -312,6 +313,7 @@ const tier = computed(() => {
                 :aria-label="t('note.copyLink')"
                 @click="copyLink"
               />
+              <NoteExportMenu :note="noteMeta" />
               <template v-if="loggedIn">
                 <UButton
                   icon="i-lucide-pencil"

@@ -7,6 +7,7 @@ import { computed, ref } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 
 import { useAuth } from "../composables/useAuth";
+import { useExport } from "../composables/useExport";
 import { useSidebar } from "../composables/useSidebar";
 import { useVault } from "../composables/useVault";
 import { t } from "../lib/i18n";
@@ -18,6 +19,7 @@ const { user, loggedIn, logout, signIn } = useAuth();
 const route = useRoute();
 const { refreshVault } = useVault();
 const { toggle: toggleSidebar } = useSidebar();
+const { exportAll } = useExport();
 
 const tokensOpen = ref(false);
 
@@ -47,6 +49,8 @@ const userMenuItems = computed(() => [
         tokensOpen.value = true;
       },
     },
+    // Every note this account may read, as a zip of Markdown files.
+    { label: t("export.all"), icon: "i-lucide-folder-down", onSelect: exportAll },
   ],
   [
     {
