@@ -151,14 +151,16 @@ html[data-palette="classic"].dark {
 /* ───── A note's tags and badges, and the primary button ──────────────
    Colours a palette sets on an element rather than in a property. Calm
    keeps them grey or a tint; classic gives them the violet. */
-/* A tag under a note's title (NotePage, .kb-tag): grey, violet in classic. */
+/* A tag under a note's title (NotePage, .kb-tag): a slip of the paper,
+   with its hairline, on the desk around the note; violet in classic. */
 .kb-tag {
-  background: var(--ui-bg-elevated);
+  background: var(--ui-bg);
   color: var(--ui-text-toned);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--ui-border-accented);
 }
 .kb-tag:hover {
-  background: var(--ui-bg-accented);
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text-highlighted);
 }
 html[data-palette="classic"] .kb-tag {
   background: color-mix(in oklab, var(--ui-primary) 10%, transparent);
@@ -168,11 +170,14 @@ html[data-palette="classic"] .kb-tag {
 html[data-palette="classic"] .kb-tag:hover {
   background: color-mix(in oklab, var(--ui-primary) 15%, transparent);
 }
-/* Visibility and status (NotePage, .kb-badge, its tone in --kb-tone): grey
-   with the tone in the icon alone, or in classic a tint of the tone. */
+/* Visibility and status (NotePage, .kb-badge, its tone in --kb-tone): the
+   paper faintly tinted by the tone, edged in it, the words leaning towards
+   it and the icon in it — each told apart at a glance, none loud; in
+   classic, a plain tint of the tone. */
 .kb-badge {
-  background: var(--ui-bg-elevated);
-  color: var(--ui-text-toned);
+  background: color-mix(in oklab, var(--kb-tone) 9%, var(--ui-bg));
+  color: color-mix(in oklab, var(--kb-tone) 45%, var(--ui-text-highlighted));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--kb-tone) 24%, transparent);
 }
 .kb-badge svg {
   color: var(--kb-tone);
@@ -180,6 +185,7 @@ html[data-palette="classic"] .kb-tag:hover {
 html[data-palette="classic"] .kb-badge {
   background: color-mix(in oklab, var(--kb-tone) 10%, transparent);
   color: var(--kb-tone);
+  box-shadow: none;
 }
 /* A primary button (vite.config.ts gives every solid primary one the
    class): a tint of the violet with its text in it — one quiet accent next
