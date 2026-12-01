@@ -361,6 +361,36 @@ p {
   transform: rotate(180deg);
 }
 
+/* ───── Math (src/lib/math.ts) ──────────────────────────────────────
+   KaTeX's MathML, laid out by the browser itself (MathML Core), in the
+   system's math font where it has a well-known one. Preflight's
+   `* { padding: 0 }` takes away the spacing the browser's own stylesheet
+   gives the cells of a matrix and the sides of a fraction; it is put back.
+   MathML Core reads neither columnalign nor columnspacing, so the two
+   tables KaTeX writes most are read here: `aligned` ("right left …", no
+   space between its columns) and `cases` ("left"). */
+.prose math {
+  font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", "Noto Sans Math", math;
+}
+.prose math mtd {
+  padding: 0.5ex 0.4em;
+}
+.prose math mfrac {
+  padding-inline: 1px;
+}
+.prose math mtable[columnspacing="0em"] > mtr > mtd {
+  padding-inline: 0;
+}
+.prose math mtable[columnalign^="left"] > mtr > mtd {
+  text-align: left;
+}
+.prose math mtable[columnalign^="right left"] > mtr > mtd:nth-child(odd) {
+  text-align: right;
+}
+.prose math mtable[columnalign^="right left"] > mtr > mtd:nth-child(even) {
+  text-align: left;
+}
+
 /* The copy button on a code block shows a check for a moment after a
    copy (prose/pre.global.vue swapped the two icons with v-if). */
 .kb-copy .kb-copy-done { display: none; }
