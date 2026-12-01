@@ -352,7 +352,7 @@ class NotesRenderer extends Renderer {
     const label = escapeHtml(t("footnotes.ref", { n }));
     const id = footnoteRefId(this.scope, n, nth);
     return (
-      `<sup class="${PROSE.footnoteRef}"><a href="#${footnoteId(this.scope, n)}" class="${PROSE.footnoteLink}" ` +
+      `<sup><a href="#${footnoteId(this.scope, n)}" class="${PROSE.footnoteLink}" ` +
       `${FOOTNOTE_ATTR}="${this.nonce}:${id}" aria-label="${label}">${n}</a></sup>`
     );
   }

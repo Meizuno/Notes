@@ -114,7 +114,6 @@ export const PROSE = {
   // jump to one or to its entry leaves it clear of the sticky header. The
   // list sits under a rule at the end of the note, in the small print of a
   // table's header and the muted tone of a chart's axes.
-  footnoteRef: "ms-px",
   footnoteLink:
     "scroll-mt-[calc(var(--app-header)+1rem)] rounded-(--radius-chip) px-px font-bold text-primary no-underline underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary",
   footnotes: "mt-10 border-t border-default pt-4 text-sm text-toned not-italic",
@@ -130,7 +129,8 @@ export const PROSE = {
   // not-italic and text-default: a callout in a quote is not the quote's
   // voice, and neither is a chart inside it.
   callout: "kb-callout my-4 rounded-(--radius-box) border p-3 sm:px-4 text-default not-italic max-w-full min-w-0",
-  calloutTitle: "flex items-center gap-1.5 font-bold",
+  // Bold words in a title are the title's colour, not a body's strong text.
+  calloutTitle: "flex items-center gap-1.5 font-bold [&_strong]:text-inherit",
   calloutSummary: "cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden",
   // Turned up while the callout is open: main.css, .kb-callout-chevron.
   calloutChevron: "kb-callout-chevron ms-auto size-4 shrink-0 opacity-60 transition-transform",
