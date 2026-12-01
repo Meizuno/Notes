@@ -324,6 +324,10 @@ function onSubmit() {
         />
         <span v-if="!canDeleteTranslation" class="text-muted">{{ t("editor.fromOriginal") }}</span>
       </div>
+      <!-- What the page adds above the fields: the new note's template. -->
+      <div v-if="$slots.template" class="mt-1.5">
+        <slot name="template" />
+      </div>
       <div class="mt-2 grid gap-2" :class="translation ? '' : 'sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]'">
         <!-- Native autocomplete: existing folders are offered as the path is
              typed, and any new path is accepted. Slashes nest. -->

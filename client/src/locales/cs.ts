@@ -302,6 +302,42 @@ const cs: Messages = {
     choose: "otevřít",
     close: "zavřít",
   },
+  templates: {
+    label: "Šablona",
+    search: "Najít šablonu…",
+    blank: "Prázdná",
+    replaceTitle: "Nahradit, co jste napsali?",
+    replaceDescription: "Text šablony nahradí text v editoru.",
+    replace: "Nahradit",
+    failed: "Tuto šablonu se nepodařilo otevřít.",
+    builtin: {
+      meeting: {
+        name: "Zápis ze schůzky",
+        title: "Schůzka {{date}}",
+        content: "**Kdy:** {{date}} {{time}}\n**Kdo:** \n\n## Program\n\n1. \n\n## Poznámky\n\n## Rozhodnutí\n\n- \n\n## Úkoly\n\n- [ ] \n",
+      },
+      decision: {
+        name: "Záznam rozhodnutí (ADR)",
+        title: "",
+        content: "**Stav:** navrženo · **Datum:** {{date}}\n\n## Kontext\n\nJaká je situace a co ji ovlivňuje?\n\n## Rozhodnutí\n\nCo uděláme — jasně a stručně.\n\n## Důsledky\n\nCo bude snazší, co těžší a co budeme sledovat.\n\n## Zvážené alternativy\n\n- \n",
+      },
+      howto: {
+        name: "Návod",
+        title: "",
+        content: "Co to umožní — jednou větou.\n\n## Než začnete\n\n- \n\n## Postup\n\n1. \n2. \n3. \n\n## Jak ověřit, že to funguje\n\n## Když se něco pokazí\n\n- \n",
+      },
+      daily: {
+        name: "Denní záznam",
+        title: "Záznam {{date}}",
+        content: "## Hotovo\n\n- \n\n## Rozpracováno\n\n- [ ] \n\n## Co brzdí\n\n- \n\n## Nové poznatky\n\n- \n",
+      },
+      reading: {
+        name: "Poznámky k četbě",
+        title: "",
+        content: "**Zdroj:** \n**Autor:** \n**Přečteno:** {{date}}\n\n## Ve zkratce\n\n## Hlavní myšlenky\n\n- \n\n## Citáty\n\n> \n\n## Co si z toho beru\n\n- \n",
+      },
+    },
+  },
   export: {
     menu: "Další akce",
     markdown: "Stáhnout jako Markdown",

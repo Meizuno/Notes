@@ -359,4 +359,12 @@ describe("the app", () => {
     await settle();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
+
+  it("starts a new note blank, a template picker beside it", async () => {
+    await router.push("/new");
+    await settle();
+    const main = root.querySelector("main")!;
+    expect(main.textContent).toContain("Template");
+    expect(main.textContent).toContain("Blank");
+  });
 });
