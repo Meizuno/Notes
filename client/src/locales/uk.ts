@@ -273,6 +273,16 @@ const uk: Messages = {
     copy: "Скопіювати код",
     copied: "Скопійовано",
   },
+  linkSuggest: {
+    label: "Нотатки для посилання",
+    headingsIn: "Заголовки в «{title}»",
+    loading: "Завантаження…",
+    noMatch: "Немає нотатки з такою назвою.",
+    noHeadings: "Жоден заголовок не підходить.",
+    move: "вибір",
+    link: "вставити посилання",
+    close: "закрити",
+  },
 };
 
 export default uk;

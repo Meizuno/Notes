@@ -273,6 +273,16 @@ const cs: Messages = {
     copy: "Kopírovat kód",
     copied: "Zkopírováno",
   },
+  linkSuggest: {
+    label: "Poznámky, na které lze odkázat",
+    headingsIn: "Nadpisy v „{title}“",
+    loading: "Načítání…",
+    noMatch: "Žádná poznámka takový název nemá.",
+    noHeadings: "Žádný nadpis neodpovídá.",
+    move: "výběr",
+    link: "vložit odkaz",
+    close: "zavřít",
+  },
 };
 
 export default cs;

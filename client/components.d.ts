@@ -22,6 +22,7 @@ declare module 'vue' {
     HomeGraphView: typeof import('./src/components/HomeGraphView.vue')['default']
     HomeTreeView: typeof import('./src/components/HomeTreeView.vue')['default']
     LanguagePicker: typeof import('./src/components/LanguagePicker.vue')['default']
+    LinkSuggest: typeof import('./src/components/LinkSuggest.vue')['default']
     MarkdownPreview: typeof import('./src/components/MarkdownPreview.vue')['default']
     NoteBacklinks: typeof import('./src/components/NoteBacklinks.vue')['default']
     NoteContent: typeof import('./src/components/NoteContent.vue')['default']

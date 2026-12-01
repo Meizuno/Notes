@@ -298,6 +298,17 @@ const en = {
     copy: "Copy code",
     copied: "Copied",
   },
+  // The `[[` list in the editor: a note to link to, found by its title.
+  linkSuggest: {
+    label: "Notes to link to",
+    headingsIn: "Headings in “{title}”",
+    loading: "Loading…",
+    noMatch: "No note has a title like that.",
+    noHeadings: "No heading matches.",
+    move: "move",
+    link: "insert the link",
+    close: "close",
+  },
 };
 
 export default en;
