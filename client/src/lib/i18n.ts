@@ -139,4 +139,38 @@ export function formatList(items: string[]): string {
   return new Intl.ListFormat(INTL_TAG[state.locale], { style: "long", type: "conjunction" }).format(items);
 }
 
+/** A moment from the server with its time of day — "1 December 2026, 14:05" —
+ *  for when the date alone is not enough: a note's history. */
+export function formatMoment(iso: string): string {
+  return new Intl.DateTimeFormat(INTL_TAG[state.locale], {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(iso));
+}
+
+// The largest unit that fits, in seconds: "3 hours ago" rather than "180
+// minutes ago".
+const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["year", 365 * 24 * 3600],
+  ["month", 30 * 24 * 3600],
+  ["week", 7 * 24 * 3600],
+  ["day", 24 * 3600],
+  ["hour", 3600],
+  ["minute", 60],
+];
+
+/** How long ago a moment from the server was — "5 minutes ago", "вчора",
+ *  "před 2 dny" — in the language the page is read in. Under a minute is "now". */
+export function formatRelative(iso: string, now: number = Date.now()): string {
+  const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
+  const format = new Intl.RelativeTimeFormat(INTL_TAG[state.locale], { numeric: "auto" });
+  for (const [unit, size] of RELATIVE_UNITS) {
+    if (Math.abs(seconds) >= size) return format.format(Math.trunc(seconds / size), unit);
+  }
+  return format.format(0, "second");
+}
+
 export type { Plural };

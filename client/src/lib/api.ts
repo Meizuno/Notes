@@ -11,6 +11,8 @@ import type {
   MintedToken,
   Note,
   NoteListLine,
+  Revision,
+  RevisionSummary,
   TagCount,
   TranslationInput,
   TreeNote,
@@ -98,6 +100,16 @@ export const api = {
   listTags: () => apiFetch<TagCount[]>("/api/tags"),
   /** Notes sharing a tag with this one, the most in common first. */
   getRelated: (key: string) => apiFetch<TreeNote[]>(`${notePath(key)}/related`),
+
+  // ── history (whoever may edit the note; 404 for anybody else) ────────────
+  /** One version's history, newest first: the note as written when `language`
+   *  is its own, its version in `language` otherwise. Never the cookie's. */
+  listRevisions: (key: string, language: Language) =>
+    apiFetch<RevisionSummary[]>(`${notePath(key)}/revisions?lang=${language}`),
+  getRevision: (key: string, revision: number) => apiFetch<Revision>(`${notePath(key)}/revisions/${revision}`),
+  /** Puts the state back; answers with the note in that version, as a save does. */
+  restoreRevision: (key: string, revision: number) =>
+    apiFetch<Note>(`${notePath(key)}/revisions/${revision}/restore`, { method: "POST" }),
 
   /**
    * GET /api/notes, read as the stream it is: `{meta}` first, then one
