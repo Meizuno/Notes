@@ -21,7 +21,10 @@ export type MarkdownAction =
   | "task"
   | "codeblock"
   | "chart"
-  | "diagram";
+  | "diagram"
+  | "footnote"
+  | "callout"
+  | "math";
 
 export interface TextEdit {
   text: string;
@@ -60,6 +63,12 @@ export function applyMarkdown(text: string, start: number, end: number, action: 
       return chartBlock(text, lo, hi);
     case "diagram":
       return diagramBlock(text, lo, hi);
+    case "footnote":
+      return footnote(text, lo, hi);
+    case "callout":
+      return callout(text, lo, hi);
+    case "math":
+      return formula(text, lo, hi);
     case "heading":
       return toggleLines(text, lo, hi, /^#{1,6} /, () => "## ", /^()#{1,6} /);
     case "quote":
@@ -172,6 +181,85 @@ function diagramBlock(text: string, lo: number, hi: number): TextEdit {
   const block = `${open}${body}\n\`\`\`${after}`;
   const start = lo + open.length;
   return { text: text.slice(0, lo) + block + text.slice(hi), start, end: start + body.length };
+}
+
+// Footnote labels already in the text, references and definitions alike.
+const FOOTNOTE_NUMBER = /\[\^(\d+)\]/g;
+// The first line of a footnote's definition.
+const FOOTNOTE_LINE = /^ {0,3}\[\^[^\s[\]]+\]:/;
+// A line that may carry a definition on: indented, or blank.
+const CARRIED_ON = /^(?:\s*$| {2,}|\t)/;
+
+/**
+ * A footnote: its reference `[^n]` after the selection, and its definition
+ * at the end of the note, its sample text selected to be typed over. n is
+ * one past the highest number the note's footnotes use; a definition goes
+ * straight under the ones already at the end.
+ */
+function footnote(text: string, lo: number, hi: number): TextEdit {
+  let n = 0;
+  for (const found of text.matchAll(FOOTNOTE_NUMBER)) n = Math.max(n, Number(found[1]));
+  n++;
+  const body = (text.slice(0, hi) + `[^${n}]` + text.slice(hi)).replace(/\s+$/, "");
+  // Does the note end with a definition? Its last block, past the lines that
+  // carry one on, starts with one.
+  const lines = body.split("\n");
+  let last = lines.length - 1;
+  while (last > 0 && CARRIED_ON.test(lines[last]!)) last--;
+  const gap = FOOTNOTE_LINE.test(lines[last]!) ? "\n" : "\n\n";
+  const sample = t("editor.sample.footnote");
+  const definition = `${gap}[^${n}]: `;
+  const start = body.length + definition.length;
+  return { text: `${body}${definition}${sample}\n`, start, end: start + sample.length };
+}
+
+/**
+ * A callout: the selected lines quoted under a `[!NOTE]` marker, the type
+ * selected to be changed — or, with nothing selected, a sample on lines of
+ * its own, the sample selected. A blank line follows it, so that the next
+ * line is not read as more of the quote.
+ */
+function callout(text: string, lo: number, hi: number): TextEdit {
+  const [first, last] = lo === hi ? [lo, hi] : lineSpan(text, lo, hi);
+  const selected = text.slice(first, last);
+  const body = selected.trim() ? selected : t("editor.sample.callout");
+  const before = first > 0 && text[first - 1] !== "\n" ? "\n\n" : "";
+  const rest = text.slice(last);
+  const after = !rest || rest.startsWith("\n\n") ? "" : rest.startsWith("\n") ? "\n" : "\n\n";
+  const marker = "> [!NOTE]\n";
+  const quoted = body
+    .split("\n")
+    .map((line) => (line.trim() ? `> ${line}` : ">"))
+    .join("\n");
+  const out = text.slice(0, first) + before + marker + quoted + after + text.slice(last);
+  if (selected.trim()) {
+    const type = first + before.length + "> [!".length;
+    return { text: out, start: type, end: type + "NOTE".length };
+  }
+  const start = first + before.length + marker.length + 2;
+  return { text: out, start, end: start + body.length };
+}
+
+// What a new formula starts as. TeX, so the same in every language.
+const FORMULA_SAMPLE = "E = mc^2";
+
+/**
+ * A formula. Inline — `$…$` around the selection, or around a sample — where
+ * there is text around it; a selection already in dollars loses them. On a
+ * line of its own, or for a selection of several lines, a `$$` block.
+ */
+function formula(text: string, lo: number, hi: number): TextEdit {
+  const selected = text.slice(lo, hi);
+  const lineStart = text.lastIndexOf("\n", lo - 1) + 1;
+  const lineEnd = text.indexOf("\n", hi);
+  const alone = !selected && !text.slice(lineStart, lineEnd < 0 ? text.length : lineEnd).trim();
+  if (!selected.includes("\n") && !alone) return toggleWrap(text, lo, hi, "$", FORMULA_SAMPLE);
+  const body = selected.replace(/\s+$/, "") || FORMULA_SAMPLE;
+  const before = lo > 0 && text[lo - 1] !== "\n" ? "\n" : "";
+  const after = hi < text.length && text[hi] !== "\n" ? "\n" : "";
+  const open = `${before}$$\n`;
+  const start = lo + open.length;
+  return { text: text.slice(0, lo) + open + body + "\n$$" + after + text.slice(hi), start, end: start + body.length };
 }
 
 /** The whole lines the selection touches: [first line's start, last line's end). */

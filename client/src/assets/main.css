@@ -351,6 +351,16 @@ p {
   --kb-diagram-border: color-mix(in oklab, var(--ui-primary) 55%, var(--ui-bg));
 }
 
+/* ───── Callouts (src/lib/callouts.ts) ──────────────────────────────
+   A foldable callout is a <details>; its chevron turns up while it is
+   open. A rule here rather than a Tailwind variant: the selector would
+   have to sit in a class attribute, and "]>" there is a pattern the
+   sanitizer removes an attribute for. Only the summary's own chevron
+   turns, not those of callouts folded inside it. */
+.kb-callout[open] > summary > .kb-callout-chevron {
+  transform: rotate(180deg);
+}
+
 /* The copy button on a code block shows a check for a moment after a
    copy (prose/pre.global.vue swapped the two icons with v-if). */
 .kb-copy .kb-copy-done { display: none; }

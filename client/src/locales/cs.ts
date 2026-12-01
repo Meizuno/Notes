@@ -142,6 +142,9 @@ const cs: Messages = {
       task: "Seznam úkolů",
       chart: "Graf",
       diagram: "Diagram",
+      footnote: "Poznámka pod čarou",
+      callout: "Zvýrazněný blok",
+      math: "Vzorec",
     },
     sample: {
       bold: "tučný text",
@@ -151,6 +154,8 @@ const cs: Messages = {
       chartTitle: "Název grafu",
       chartData: "Měsíc, Řada A, Řada B\nLed, 3, 5\nÚno, 4, 2\nBře, 6, 4",
       diagram: "  A[Nápad] --> B{Stojí to za to?}\n  B -->|ano| C[Napsat]\n  B -->|ne| D[Odložit]",
+      footnote: "Zdroj",
+      callout: "Dobré vědět.",
     },
   },
   tokens: {
@@ -272,6 +277,21 @@ const cs: Messages = {
   code: {
     copy: "Kopírovat kód",
     copied: "Zkopírováno",
+  },
+  footnotes: {
+    title: "Poznámky pod čarou",
+    ref: "Poznámka pod čarou {n}",
+    back: "Zpět na odkaz {n}",
+  },
+  callout: {
+    note: "Poznámka",
+    tip: "Tip",
+    important: "Důležité",
+    warning: "Varování",
+    caution: "Pozor",
+  },
+  math: {
+    error: "Tento vzorec nelze přečíst",
   },
 };
 

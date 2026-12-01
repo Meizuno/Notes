@@ -167,6 +167,12 @@ const TOOLS: Tool[][] = [
     { action: "numbered", icon: "i-lucide-list-ordered" },
     { action: "task", icon: "i-lucide-list-checks" },
   ],
+  // A note's sources, an aside in a box, a formula (lib/markdown-edit.ts).
+  [
+    { action: "footnote", icon: "i-lucide-superscript" },
+    { action: "callout", icon: "i-lucide-info" },
+    { action: "math", icon: "i-lucide-sigma" },
+  ],
 ];
 const toolLabel = (tool: Tool) => t(`editor.tools.${tool.action}`);
 

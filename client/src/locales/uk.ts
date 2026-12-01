@@ -142,6 +142,9 @@ const uk: Messages = {
       task: "Список завдань",
       chart: "Графік",
       diagram: "Діаграма",
+      footnote: "Виноска",
+      callout: "Врізка",
+      math: "Формула",
     },
     sample: {
       bold: "жирний текст",
@@ -151,6 +154,8 @@ const uk: Messages = {
       chartTitle: "Назва графіка",
       chartData: "Місяць, Ряд A, Ряд B\nСіч, 3, 5\nЛют, 4, 2\nБер, 6, 4",
       diagram: "  A[Ідея] --> B{Чи варто?}\n  B -->|так| C[Написати]\n  B -->|ні| D[Відкласти]",
+      footnote: "Джерело",
+      callout: "Варто знати.",
     },
   },
   tokens: {
@@ -272,6 +277,21 @@ const uk: Messages = {
   code: {
     copy: "Скопіювати код",
     copied: "Скопійовано",
+  },
+  footnotes: {
+    title: "Примітки",
+    ref: "Примітка {n}",
+    back: "Назад до посилання {n}",
+  },
+  callout: {
+    note: "Примітка",
+    tip: "Порада",
+    important: "Важливо",
+    warning: "Попередження",
+    caution: "Обережно",
+  },
+  math: {
+    error: "Цю формулу не вдається прочитати",
   },
 };
 

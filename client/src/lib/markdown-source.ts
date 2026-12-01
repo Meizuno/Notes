@@ -1,3 +1,5 @@
+import { definitionLength } from "./footnotes";
+
 // Pure markdown-source transforms — no DOM, no Vue — so they're unit-testable
 // and a bug here can't silently corrupt a note's source. Used by the note view
 // (heading folds + checkbox toggles, persisted back into the markdown) and by
@@ -62,9 +64,11 @@ export function toggleHeadingCollapsed(content: string, targetIdx: number): stri
 }
 
 // ── Task checkboxes ───────────────────────────────────────────────────────
-// Flip the Nth GFM task-list checkbox (document order, skipping fenced code).
-// Returns the new source, or null when n is out of range — the caller treats
-// that as "DOM/source drifted" and bails rather than corrupt the note.
+// Flip the Nth GFM task-list checkbox (document order, skipping fenced code,
+// and a footnote's definition: its tasks are drawn in the list at the end of
+// the note, and never ticked). Returns the new source, or null when n is out
+// of range — the caller treats that as "DOM/source drifted" and bails rather
+// than corrupt the note.
 export function toggleNthTask(content: string, n: number, checked: boolean): string | null {
   const lines = content.split("\n");
   let inFence = false;
@@ -76,6 +80,11 @@ export function toggleNthTask(content: string, n: number, checked: boolean): str
       continue;
     }
     if (inFence) continue;
+    const footnote = definitionLength(lines, i);
+    if (footnote) {
+      i += footnote - 1;
+      continue;
+    }
     const m = line.match(/^(\s*[-*+] +)\[([ xX])\]/);
     if (!m) continue;
     if (count === n) {

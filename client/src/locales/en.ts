@@ -157,6 +157,9 @@ const en = {
       task: "Checklist",
       chart: "Chart",
       diagram: "Diagram",
+      footnote: "Footnote",
+      callout: "Callout",
+      math: "Formula",
     },
     // What a formatting button types when nothing is selected.
     sample: {
@@ -169,6 +172,9 @@ const en = {
       // The statements of a new flowchart, under its "flowchart LR" line: the
       // node texts and link labels are words, the rest is Mermaid's syntax.
       diagram: "  A[Idea] --> B{Worth it?}\n  B -->|yes| C[Write it]\n  B -->|no| D[Let it go]",
+      // A new footnote's text, at the end of the note; a new callout's.
+      footnote: "Source",
+      callout: "Worth knowing.",
     },
   },
   tokens: {
@@ -297,6 +303,25 @@ const en = {
   code: {
     copy: "Copy code",
     copied: "Copied",
+  },
+  // The list of a note's footnotes at its end (lib/footnotes.ts), and the
+  // words a screen reader says for a reference and its way back.
+  footnotes: {
+    title: "Footnotes",
+    ref: "Footnote {n}",
+    back: "Back to reference {n}",
+  },
+  // A callout's title when it has none of its own (lib/callouts.ts). The
+  // markers it is written with — [!NOTE], [!TIP]… — are its syntax.
+  callout: {
+    note: "Note",
+    tip: "Tip",
+    important: "Important",
+    warning: "Warning",
+    caution: "Caution",
+  },
+  math: {
+    error: "This formula can't be read",
   },
 };
 
