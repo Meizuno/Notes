@@ -346,6 +346,18 @@ describe("the app", () => {
     expect(root.querySelector("main")?.textContent).toContain("Page not found");
   });
 
+  it("offers a note's graph, folded, and its export menu", async () => {
+    await router.push(`/${NOTE.slug}`);
+    await settle();
+    // The note links to the second one, which links back: one neighbour.
+    const block = root.querySelector<HTMLElement>('main section[aria-labelledby="kb-local-graph"]')!;
+    const toggle = block.querySelector<HTMLButtonElement>("h2 button")!;
+    expect(toggle.textContent).toContain("Graph");
+    expect(toggle.textContent).toContain("1 note");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(root.querySelector('main button[aria-label="More actions"]')).not.toBeNull();
+  });
+
   it("opens the quick switcher with Ctrl+K, the notes opened lately first", async () => {
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
     // Its chunk is fetched the first time it is opened.

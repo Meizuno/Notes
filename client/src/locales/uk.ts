@@ -338,6 +338,10 @@ const uk: Messages = {
       },
     },
   },
+  localGraph: {
+    title: "Граф",
+    count: { one: "{n} нотатка", few: "{n} нотатки", many: "{n} нотаток", other: "{n} нотатки" },
+  },
   export: {
     menu: "Інші дії",
     markdown: "Завантажити як Markdown",

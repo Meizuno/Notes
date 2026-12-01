@@ -338,6 +338,10 @@ const cs: Messages = {
       },
     },
   },
+  localGraph: {
+    title: "Graf",
+    count: { one: "{n} poznámka", few: "{n} poznámky", many: "{n} poznámky", other: "{n} poznámek" },
+  },
   export: {
     menu: "Další akce",
     markdown: "Stáhnout jako Markdown",

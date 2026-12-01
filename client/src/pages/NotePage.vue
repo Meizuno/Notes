@@ -7,6 +7,7 @@ import NoteBacklinks from "../components/NoteBacklinks.vue";
 import NoteContent from "../components/NoteContent.vue";
 import NoteExportMenu from "../components/NoteExportMenu.vue";
 import NoteForm from "../components/NoteForm.vue";
+import NoteGraph from "../components/NoteGraph.vue";
 import NoteToc from "../components/NoteToc.vue";
 import NoteTocMenu from "../components/NoteTocMenu.vue";
 import { useAuth } from "../composables/useAuth";
@@ -442,6 +443,7 @@ const tier = computed(() => {
         </div>
 
         <NoteBacklinks v-if="backlinks.length" :items="backlinks" class="mt-4 sm:mt-5" />
+        <NoteGraph :note="noteMeta" :backlinks="backlinks" class="mt-4 sm:mt-5" />
 
         <!-- Notes on the same subjects, wherever they are filed. -->
         <section v-if="related.length" class="surface mt-5 px-5 py-4 sm:px-9" :aria-label="t('related.heading')">

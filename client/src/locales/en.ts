@@ -368,6 +368,11 @@ const en = {
       },
     },
   },
+  // The small graph under a note: the notes it links to and from.
+  localGraph: {
+    title: "Graph",
+    count: { one: "{n} note", other: "{n} notes" } as Plural,
+  },
   // Taking notes out: one as a file, the page on paper, a folder as a zip.
   export: {
     menu: "More actions",
