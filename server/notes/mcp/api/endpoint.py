@@ -8,18 +8,34 @@ from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from starlette.responses import Response
 from starlette.types import Receive, Scope, Send
 
-from notes.auth.api.security import get_principal_or_anonymous
+from notes.auth.api.dependencies import (
+    get_access_tokens,
+    get_account_repo,
+    get_allow_list,
+    get_refresh_token_repo,
+    get_rotate_session_use_case,
+    get_session_issuer,
+)
+from notes.auth.api.security import get_principal, presents_credentials
 from notes.auth.exceptions import Unauthorized
-from notes.auth.models import Principal
+from notes.auth.models import AllowList, Principal
+from notes.auth.ports import AccessTokens
 from notes.mcp.server import TOKEN_KEY, USER_KEY, OpenVault, build_server
 from notes.mcp.tools import VaultTools
-from notes.shared.api.dependencies import get_settings
+from notes.shared.api.dependencies import (
+    get_api_token_resolver,
+    get_app_logger,
+    get_clock,
+    get_pool,
+    get_random_tokens,
+    get_settings,
+)
 from notes.shared.api.metrics import Metrics
 from notes.shared.api.middleware import MAX_BODY
 from notes.shared.api.ratelimit import TooManyRequests, client_ip
 from notes.shared.config import Settings
 from notes.shared.database import borrowed
-from notes.shared.ports import RateLimiter
+from notes.shared.ports import Clock, Logger, RandomTokens, RateLimiter
 from notes.vault.repositories import SqlNoteRepository
 from notes.vault.use_cases.create_note import CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteUseCase
@@ -110,6 +126,44 @@ class _HandedToMcp(Response):
         await self._manager.handle_request(scope, receive, send)
 
 
+async def get_mcp_caller(
+    request: Request,
+    access_tokens: AccessTokens = Depends(get_access_tokens),
+    random: RandomTokens = Depends(get_random_tokens),
+    clock: Clock = Depends(get_clock),
+    logger: Logger = Depends(get_app_logger),
+    allowed: AllowList = Depends(get_allow_list),
+    settings: Settings = Depends(get_settings),
+) -> Principal | None:
+    """Who is calling — `get_principal` — on a connection of its own, given
+    back before the call is answered. None for a caller who presents nothing
+    (anonymous); a token that is not valid, or an ended session, is 401.
+
+    Not the usual `Depends(get_connection)` providers: a dependency with
+    `yield` gives its connection back only once the response has been SENT,
+    and an MCP call is answered while the response is being sent
+    (`_HandedToMcp`). Through them, every call held that connection for its
+    whole length and took a second one for its tool — two per call, so ten
+    calls at once took the pool's ten and waited on each other until the
+    pool's timeout turned them into 503s, anonymous calls queuing for their
+    turn included. So the same providers, called here on a borrowed
+    connection: one connection per call, and none while one waits.
+    """
+    if not presents_credentials(request):
+        return None
+    async with borrowed(get_pool(request)) as connection:
+        accounts = await get_account_repo(connection)
+        refresh_tokens = await get_refresh_token_repo(connection)
+        sessions = await get_session_issuer(
+            refresh_tokens, access_tokens, random, clock, settings
+        )
+        rotate = await get_rotate_session_use_case(
+            accounts, refresh_tokens, sessions, clock, logger, allowed
+        )
+        api_tokens = await get_api_token_resolver(connection)
+        return await get_principal(request, access_tokens, rotate, api_tokens, allowed)
+
+
 def admit_anonymous(request: Request, settings: Settings) -> None:
     """Lets a caller without a token in, or says why not: MCP closed to them
     (401, as before there was anonymous), or this address's allowance spent
@@ -130,7 +184,7 @@ def admit_anonymous(request: Request, settings: Settings) -> None:
 @router.api_route("/mcp", methods=["GET", "POST", "DELETE"], include_in_schema=False)
 async def mcp(
     request: Request,
-    principal: Principal | None = Depends(get_principal_or_anonymous),
+    principal: Principal | None = Depends(get_mcp_caller),
     settings: Settings = Depends(get_settings),
 ) -> Response:
     """MCP over Streamable HTTP, for ai-chat and any other MCP client.
