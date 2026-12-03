@@ -47,6 +47,11 @@ read, create, edit and delete notes.
   personal API token. Its `writing_guide` tool tells the model how to write a
   note the app draws in full: charts, diagrams, footnotes, callouts, math,
   links between notes, folds, tags.
+- **MCP without a token:** any agent may read the public notes at `/api/mcp`,
+  as anybody may on the site — `list_notes`, `get_note`, `list_tags`,
+  `list_backlinks` and `writing_guide`, nothing that writes. So many requests
+  per address a minute, and a few calls at a time, so it never takes the
+  database from the people signed in.
 - **History:** every change to a note, in any of its languages, keeps how it
   read before — who made the change, and through which API token when an
   agent did. Whoever may edit the note sees the list beside its edit and
@@ -242,6 +247,10 @@ Environment variables. The server refuses to start without the required ones.
 | `NOTES_GOOGLE_REDIRECT_URL` | – | e.g. `https://notes.meizuno.com/api/auth/callback`. Must be registered on the client. All three Google variables or none. |
 | `NOTES_SITE_URL` | – | Canonical URL for the sitemap, `<link rel="canonical">` and og tags |
 | `NOTES_DEV_LOGIN` | – | Development only: a sign-in without Google. Refused in the image. |
+| `NOTES_MCP_ANONYMOUS_RATE_LIMIT` | – | Requests to `/api/mcp` without a token, per address per window (default 60). `0` closes MCP to callers without a token. |
+| `NOTES_MCP_ANONYMOUS_RATE_WINDOW` | – | That window (default one minute; seconds or ISO 8601, e.g. `PT1M`). |
+| `NOTES_MCP_ANONYMOUS_CONCURRENCY` | – | Anonymous tool calls at once, each holding a database connection (default 2 of the pool's 10). |
+| `NOTES_TRUST_PROXY` | – | Believe the forwarded headers (Cloudflare's `CF-Connecting-IP` first) when telling callers apart. Defaults to on in the image. |
 | `PORT` | – | 8080 in the image |
 
 ## Development

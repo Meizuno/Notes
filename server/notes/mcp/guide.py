@@ -34,7 +34,9 @@ INSTRUCTIONS: Final = (
     "note with anything beyond plain text: it has the syntax and the limits. "
     "To change part of a note, use edit_note rather than sending the whole "
     "content back with update_note. Every change keeps the state it replaced: "
-    "list_revisions and restore_revision undo a bad one."
+    "list_revisions and restore_revision undo a bad one. Without an API token "
+    "the vault is read-only and shows only its public notes: list_notes, "
+    "get_note, list_tags, list_backlinks and writing_guide."
 )
 
 WRITING_GUIDE: Final = """\

@@ -154,18 +154,21 @@ class Metrics:
             registry=None if self._shared else self.registry,
         )
         # /api/mcp is one route whatever is called through it; this is the
-        # time of each call inside it, by the tool it ran.
+        # time of each call inside it, by the tool it ran — and whether the
+        # caller had a token, so what anonymous callers cost is its own series.
         self._tools = Histogram(
             "mcp_tool_duration_seconds",
             "Time an MCP tool call takes, from the call to its result, by tool.",
-            ("tool", "outcome"),
+            ("tool", "outcome", "caller"),
             buckets=_BUCKETS,
             registry=None if self._shared else self.registry,
         )
 
-    def observe_tool(self, tool: str, outcome: str, seconds: float) -> None:
-        """One tool call: see mcp/server.py for the tool and outcome labels."""
-        self._tools.labels(tool, outcome).observe(seconds)
+    def observe_tool(
+        self, tool: str, outcome: str, caller: str, seconds: float
+    ) -> None:
+        """One tool call: see mcp/server.py for the labels."""
+        self._tools.labels(tool, outcome, caller).observe(seconds)
 
     def observe(self, scope: Scope, status: int, seconds: float) -> None:
         route = route_of(scope)

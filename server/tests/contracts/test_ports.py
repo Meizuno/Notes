@@ -27,8 +27,8 @@ from notes.auth.repositories import (
 )
 from notes.files.ports import FileRepository
 from notes.files.repositories import SqlFileRepository
-from notes.shared.adapters import SecretsRandomTokens, SystemClock
-from notes.shared.ports import Clock, Logger, RandomTokens
+from notes.shared.adapters import SecretsRandomTokens, SystemClock, TokenBucketLimiter
+from notes.shared.ports import Clock, Logger, RandomTokens, RateLimiter
 from notes.token.ports import TokenRepository
 from notes.token.repositories import SqlTokenRepository, TokenPrincipals
 from notes.vault.ports import NoteRepository
@@ -53,6 +53,7 @@ IMPLEMENTATIONS: list[tuple[type, type]] = [
     (Clock, fakes.FakeClock),
     (RandomTokens, SecretsRandomTokens),
     (RandomTokens, fakes.FakeRandomTokens),
+    (RateLimiter, TokenBucketLimiter),
     (Logger, fakes.FakeLogger),
     (FileRepository, SqlFileRepository),
     (FileRepository, fakes.FakeFileRepository),

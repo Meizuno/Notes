@@ -54,6 +54,9 @@ In short:
   by the file. A note's text keeps the path base-free.
 - Sign-in is the app's own: Google only, limited to `NOTES_ALLOWED_EMAILS`.
   ai-chat uses personal API tokens (`notes_pat_…`) as `Authorization: Bearer`.
+  **MCP also answers a caller with no credentials at all**, as anonymous:
+  PUBLIC notes, reading tools only (`ANONYMOUS_TOOLS`), rate-limited per
+  address and a few calls at a time. A token that is not valid is still 401.
 - **Every write to a note keeps the state it replaced** (`note_revisions`,
   migration 000007), inside the repository's writes, so no path can skip it;
   only whoever may edit the note may read it. See server/AGENTS.md, "History".

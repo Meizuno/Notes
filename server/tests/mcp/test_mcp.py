@@ -1,6 +1,7 @@
 """The MCP server ai-chat uses: same tools, same results, as the user the
 endpoint resolved — over Streamable HTTP, through the real SDK."""
 
+import asyncio
 import json
 from typing import Any, cast
 
@@ -8,6 +9,7 @@ import pytest
 
 from notes.mcp.guide import INSTRUCTIONS, WRITING_GUIDE
 from notes.mcp.tools import (
+    ANONYMOUS_TOOLS,
     NOT_FOUND,
     TOOL_SPECS,
     ToolCallRefused,
@@ -379,7 +381,18 @@ async def _tool(
 
 @pytest.mark.usefixtures("pool")
 class TestOverHttp:
-    async def test_needs_a_caller(self, client):
+    async def test_a_token_that_is_not_valid_is_refused(self, client):
+        # Not taken for anonymous: a revoked token would go on "working",
+        # with every note it used to read gone from its results.
+        response = await client.post(
+            "/api/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            headers={**ACCEPT, "Authorization": "Bearer notes_pat_revoked"},
+        )
+        assert response.status_code == 401
+
+    async def test_closed_to_anonymous_with_a_limit_of_zero(self, make_client):
+        client = await make_client(NOTES_MCP_ANONYMOUS_RATE_LIMIT="0")
         response = await client.post(
             "/api/mcp",
             json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
@@ -581,9 +594,11 @@ class TestOverHttp:
 TOOL_CALLS = "mcp_tool_duration_seconds_count"
 
 
-def _calls(client: Any, **labels: str) -> float:
+def _calls(client: Any, caller: str = "user", **labels: str) -> float:
     registry = cast(Any, client._transport).app.state.metrics.registry
-    return float(registry.get_sample_value(TOOL_CALLS, labels) or 0.0)
+    return float(
+        registry.get_sample_value(TOOL_CALLS, {**labels, "caller": caller}) or 0.0
+    )
 
 
 @pytest.mark.usefixtures("pool")
@@ -622,6 +637,138 @@ class TestEveryCallIsTimed:
 
         assert result["content"][0]["text"] == "Internal error"
         assert _calls(client, tool="list_notes", outcome="failed") == 1
+
+
+async def _anonymous_status(client: Any, **headers: str) -> int:
+    response = await client.post(
+        "/api/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+        headers={**ACCEPT, **headers},
+    )
+    return int(response.status_code)
+
+
+@pytest.mark.usefixtures("pool")
+class TestWithoutAToken:
+    """Anybody may read the PUBLIC notes over MCP, as on the site — the
+    reading tools only, a few at a time, so many per address."""
+
+    async def test_the_reading_tools_only(self, client):
+        init = await _rpc(
+            client,
+            "initialize",
+            {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "test", "version": "1"},
+            },
+        )
+        assert "read-only" in init["instructions"]
+        tools = (await _rpc(client, "tools/list"))["tools"]
+        assert [t["name"] for t in tools] == [
+            spec.name for spec in TOOL_SPECS if spec.name in ANONYMOUS_TOOLS
+        ]
+        assert set(ANONYMOUS_TOOLS) == {
+            "list_notes",
+            "get_note",
+            "list_tags",
+            "list_backlinks",
+            "writing_guide",
+        }
+
+    async def test_reads_the_public_notes_and_nothing_else(self, client, pool):
+        await add_note(pool, slug="open", title="Open", visibility="PUBLIC")
+        await add_note(pool, slug="members", title="Members", visibility="PROTECTED")
+        await add_note(pool, slug="mine", title="Mine", visibility="PRIVATE")
+        # Shared by link: readable by whoever holds its URL on the site, but
+        # never listed, and not something MCP reads by link.
+        await add_note(
+            pool, slug="linked", title="Linked", visibility="PROTECTED", is_shared=True
+        )
+
+        listed, _ = await _tool(client, "list_notes", {})
+        assert [item["title"] for item in listed["items"]] == ["Open"]
+        assert listed["total"] == 1
+
+        found, _ = await _tool(client, "get_note", {"id": "open"})
+        assert found["slug"] == "open"
+        for hidden in ("members", "mine", "linked"):
+            refused, _ = await _tool(client, "get_note", {"id": hidden})
+            assert refused == NOT_FOUND
+
+    async def test_writes_nothing(self, client, pool):
+        await add_note(pool, slug="open", title="Open", visibility="PUBLIC")
+        for name, arguments in (
+            ("create_note", {"title": "Spam"}),
+            ("delete_note", {"id": "open"}),
+            ("list_revisions", {"id": "open"}),
+        ):
+            result = await _rpc(
+                client, "tools/call", {"name": name, "arguments": arguments}
+            )
+            assert result["isError"] is True
+            assert "needs an API token" in result["content"][0]["text"]
+        result = await _rpc(client, "tools/call", {"name": "drop", "arguments": {}})
+        assert result["content"][0]["text"] == "MCP error -32602: Tool drop not found"
+        assert await pool.fetchval("SELECT count(*) FROM notes") == 1
+        assert await pool.fetchval(
+            "SELECT is_deleted FROM notes WHERE slug = 'open'"
+        ) is False
+
+    async def test_counted_as_anonymous(self, client):
+        await _tool(client, "list_notes", {})
+        assert _calls(client, "anonymous", tool="list_notes", outcome="ok") == 1
+        assert _calls(client, tool="list_notes", outcome="ok") == 0
+
+    async def test_so_many_requests_per_address(self, make_client):
+        client = await make_client(NOTES_MCP_ANONYMOUS_RATE_LIMIT="3")
+        for _ in range(3):
+            assert await _anonymous_status(client) == 200
+        response = await client.post(
+            "/api/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            headers=ACCEPT,
+        )
+        assert response.status_code == 429
+        assert int(response.headers["retry-after"]) >= 1
+        assert response.json()["code"] == "too_many_requests"
+        # Somebody signed in is not counted against it.
+        await sign_in(client, "dev@example.com")
+        assert (await _rpc(client, "tools/list"))["tools"]
+
+    async def test_each_address_its_own_allowance_behind_the_proxy(
+        self, make_client
+    ):
+        client = await make_client(
+            NOTES_MCP_ANONYMOUS_RATE_LIMIT="1", NOTES_TRUST_PROXY="true"
+        )
+        first = {"CF-Connecting-IP": "203.0.113.1"}
+        assert await _anonymous_status(client, **first) == 200
+        assert await _anonymous_status(client, **first) == 429
+        second = {"CF-Connecting-IP": "203.0.113.2"}
+        assert await _anonymous_status(client, **second) == 200
+
+    async def test_takes_turns_and_says_when_it_is_busy(
+        self, make_client, monkeypatch
+    ):
+        client = await make_client(NOTES_MCP_ANONYMOUS_CONCURRENCY="1")
+        monkeypatch.setattr("notes.mcp.server.ANONYMOUS_WAIT_SECONDS", 0.05)
+        release = asyncio.Event()
+
+        async def slow(*_: Any, **__: Any) -> Any:
+            await release.wait()
+            return {"items": []}
+
+        monkeypatch.setattr("notes.mcp.server.call_tool", slow)
+        call = {"name": "list_notes", "arguments": {}}
+        first = asyncio.create_task(_rpc(client, "tools/call", call))
+        await asyncio.sleep(0.01)
+        second = await _rpc(client, "tools/call", call)
+        assert second["isError"] is True
+        assert "busy" in second["content"][0]["text"]
+        release.set()
+        assert (await first).get("isError", False) is False
+        assert _calls(client, "anonymous", tool="list_notes", outcome="busy") == 1
 
 
 class TestTheWritingGuide:

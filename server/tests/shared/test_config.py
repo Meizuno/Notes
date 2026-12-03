@@ -145,3 +145,30 @@ class TestObservability:
         settings = Settings()
         assert settings.metrics_port == 9000
         assert settings.pyroscope_server_address == "http://pyroscope:4040"
+
+
+
+class TestMcpWithoutAToken:
+    @staticmethod
+    def _with(monkeypatch: pytest.MonkeyPatch, **env: str) -> Settings:
+        return _settings(monkeypatch, NOTES_DATABASE_URL=DATABASE_URL, **env)
+
+    def test_open_by_default_at_sixty_a_minute_two_at_a_time(self, monkeypatch):
+        settings = self._with(monkeypatch)
+        assert settings.mcp_is_open is True
+        assert settings.mcp_anonymous_rate_limit == 60
+        assert settings.mcp_anonymous_rate_window.total_seconds() == 60
+        assert settings.mcp_anonymous_concurrency == 2
+
+    def test_a_limit_of_zero_closes_it(self, monkeypatch):
+        settings = self._with(monkeypatch, NOTES_MCP_ANONYMOUS_RATE_LIMIT="0")
+        assert settings.mcp_is_open is False
+
+    def test_the_proxy_is_trusted_where_the_image_runs(self, monkeypatch):
+        assert self._with(monkeypatch).proxy_is_trusted is False
+        deployed = self._with(
+            monkeypatch, CLIENT_DIR="/app/client", NOTES_JWT_SECRET="x" * 40
+        )
+        assert deployed.proxy_is_trusted is True
+        told = self._with(monkeypatch, NOTES_TRUST_PROXY="false")
+        assert told.proxy_is_trusted is False

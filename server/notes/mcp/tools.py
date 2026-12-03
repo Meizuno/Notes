@@ -18,6 +18,10 @@ token's name. The user is the caller the
 endpoint resolved — an API token's owner, or a session's user — and is the
 creator stamp on create and the boundary that keeps other users' PRIVATE
 notes out of reach.
+
+A caller with no token at all is anonymous (None): the reading tools in
+ANONYMOUS_TOOLS, through the same use cases, which the visibility rule turns
+into "PUBLIC only". Nothing else is offered to them or runs for them.
 """
 
 from collections.abc import Mapping
@@ -515,6 +519,21 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
 )
 
 
+# What a caller without a token may run: reading, and how to write well. Not
+# the history — only whoever may edit a note may read it, so for anonymous it
+# would only ever say "not found".
+ANONYMOUS_TOOLS: frozenset[str] = frozenset(
+    {"list_notes", "get_note", "list_tags", "list_backlinks", "writing_guide"}
+)
+
+
+def tools_for(user_id: str | None) -> tuple[ToolSpec, ...]:
+    """The tools a caller is shown: all of them, or anonymous's."""
+    if user_id is not None:
+        return TOOL_SPECS
+    return tuple(spec for spec in TOOL_SPECS if spec.name in ANONYMOUS_TOOLS)
+
+
 # ── Arguments ────────────────────────────────────────────────────────────────
 
 VisibilityName = Literal["PRIVATE", "PROTECTED", "PUBLIC"]
@@ -664,25 +683,28 @@ TITLE_REQUIRED = {"error": "Title is required"}
 async def call_tool(
     name: str,
     arguments: Mapping[str, Any] | None,
-    user_id: str,
+    user_id: str | None,
     vault: VaultTools,
     *,
     token: str | None = None,
 ) -> Any:
     """Run one tool and return the JSON value its text result carries.
 
+    `user_id` None is a caller without a token: only ANONYMOUS_TOOLS run.
     `token` is the name of the API token the call came with, None for a
     session: every write is attributed to it in the note's history."""
     given = dict(arguments or {})
     try:
-        if name == "list_notes":
-            return await _list_notes(
-                ListNotesArguments.model_validate(given), user_id, vault
-            )
-        if name == "get_note":
-            return await _get_note(
-                GetNoteArguments.model_validate(given), user_id, vault
-            )
+        reading = await _read(name, given, user_id, vault)
+        if reading is not _NOT_READING:
+            return reading
+        if user_id is None:
+            if any(spec.name == name for spec in TOOL_SPECS):
+                raise ToolCallRefused(
+                    f"MCP error -32602: Tool {name} needs an API token: without "
+                    "one, only the public notes can be read"
+                )
+            raise ToolCallRefused(f"MCP error -32602: Tool {name} not found")
         if name == "create_note":
             return await _create_note(
                 CreateNoteArguments.model_validate(given), user_id, vault
@@ -695,13 +717,6 @@ async def call_tool(
             return await _delete_note(
                 NoteIdArguments.model_validate(given), user_id, vault
             )
-        if name == "writing_guide":
-            _Empty.model_validate(given)
-            return WRITING_GUIDE
-        if name == "list_tags":
-            _Empty.model_validate(given)
-            counts = await vault.list_tags.execute(ListTagsCommand(user_id))
-            return {"tags": [{"tag": tag, "notes": notes} for tag, notes in counts]}
         if name == "set_translation":
             return await _set_translation(
                 TranslationArguments.model_validate(given), user_id, vault, token
@@ -709,10 +724,6 @@ async def call_tool(
         if name == "delete_translation":
             return await _delete_translation(
                 TranslationIdArguments.model_validate(given), user_id, vault, token
-            )
-        if name == "list_backlinks":
-            return await _list_backlinks(
-                NoteIdArguments.model_validate(given), user_id, vault
             )
         if name == "edit_note":
             return await _edit_note(
@@ -742,7 +753,39 @@ async def call_tool(
     raise ToolCallRefused(f"MCP error -32602: Tool {name} not found")
 
 
-async def _list_notes(args: ListNotesArguments, user_id: str, vault: VaultTools) -> Any:
+# What _read answers for a tool that is not one of its own.
+_NOT_READING: Any = object()
+
+
+async def _read(
+    name: str, given: dict[str, Any], user_id: str | None, vault: VaultTools
+) -> Any:
+    """The tools that only read — anonymous's (ANONYMOUS_TOOLS) — or
+    _NOT_READING for any other name. Its ValidationError is call_tool's to
+    turn into the refusal."""
+    if name == "list_notes":
+        return await _list_notes(
+            ListNotesArguments.model_validate(given), user_id, vault
+        )
+    if name == "get_note":
+        return await _get_note(GetNoteArguments.model_validate(given), user_id, vault)
+    if name == "writing_guide":
+        _Empty.model_validate(given)
+        return WRITING_GUIDE
+    if name == "list_tags":
+        _Empty.model_validate(given)
+        counts = await vault.list_tags.execute(ListTagsCommand(user_id))
+        return {"tags": [{"tag": tag, "notes": notes} for tag, notes in counts]}
+    if name == "list_backlinks":
+        return await _list_backlinks(
+            NoteIdArguments.model_validate(given), user_id, vault
+        )
+    return _NOT_READING
+
+
+async def _list_notes(
+    args: ListNotesArguments, user_id: str | None, vault: VaultTools
+) -> Any:
     # The Nuxt tool passed these to Prisma unclamped below; a negative take
     # reversed the page there. Here they are bounded.
     limit = max(0, min(args.limit if args.limit is not None else 20, 100))
@@ -779,7 +822,9 @@ async def _list_notes(args: ListNotesArguments, user_id: str, vault: VaultTools)
     }
 
 
-async def _get_note(args: GetNoteArguments, user_id: str, vault: VaultTools) -> Any:
+async def _get_note(
+    args: GetNoteArguments, user_id: str | None, vault: VaultTools
+) -> Any:
     try:
         note = await vault.read_note.execute(
             ReadNoteCommand(viewer=user_id, key=args.id, language=args.language)
@@ -936,7 +981,7 @@ async def _delete_translation(
 
 
 async def _list_backlinks(
-    args: NoteIdArguments, user_id: str, vault: VaultTools
+    args: NoteIdArguments, user_id: str | None, vault: VaultTools
 ) -> Any:
     try:
         found = await vault.list_backlinks.execute(

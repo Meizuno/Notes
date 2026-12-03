@@ -14,7 +14,7 @@ from notes.files.repositories import sweep_orphan_files
 from notes.mcp.api.endpoint import session_manager
 from notes.mcp.api.router import router as mcp_router
 from notes.prompts.api.router import router as prompts_router
-from notes.shared.adapters import get_logger
+from notes.shared.adapters import TokenBucketLimiter, get_logger
 from notes.shared.api.dependencies import load_settings
 from notes.shared.api.errors import register_error_handlers
 from notes.shared.api.health import router as health_router
@@ -88,7 +88,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.access_tokens = JwtAccessTokens(settings.jwt_secret, settings.access_ttl)
     # One MCP session manager for the life of the app; it owns the task group
     # every MCP request's transport runs in.
-    app.state.mcp = session_manager(app.state.pool, app.state.metrics)
+    app.state.mcp = session_manager(
+        app.state.pool,
+        app.state.metrics,
+        anonymous_slots=settings.mcp_anonymous_concurrency,
+    )
+    # What a caller without a token may ask of it, per address.
+    app.state.mcp_limiter = TokenBucketLimiter(
+        settings.mcp_anonymous_rate_limit,
+        settings.mcp_anonymous_rate_window.total_seconds(),
+    )
 
     logger.info("server_started", port=settings.port)
     async with app.state.mcp.run():

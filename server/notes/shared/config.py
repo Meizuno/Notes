@@ -104,6 +104,22 @@ class Settings(BaseSettings):
     # app's, because nothing routes to it — see shared/api/metrics.py.
     metrics_port: int = Field(default=0, ge=0, le=65535)
 
+    # MCP without a token: anybody may read the PUBLIC notes, as on the site.
+    # How many requests to /api/mcp one address may make in the window — an
+    # agent's session is a few (initialize, tools/list) and one per call. 0
+    # turns it off: no token, no MCP, as before.
+    mcp_anonymous_rate_limit: int = Field(default=60, ge=0)
+    mcp_anonymous_rate_window: timedelta = timedelta(minutes=1)
+    # How many anonymous tool calls may hold a database connection at once,
+    # out of the pool's ten (shared/database.py), so callers without a token
+    # can never take the whole pool from the app. Others wait their turn.
+    mcp_anonymous_concurrency: int = Field(default=2, ge=1)
+    # Whether the forwarded headers may be believed when telling callers
+    # apart (shared/api/ratelimit.py). Defaults to "on when a client
+    # directory is set" — the image, behind our own proxy. Exposed directly,
+    # anyone could hand themselves a fresh allowance per request.
+    trust_proxy: bool | None = None
+
     log_level: LogLevel = Field(default="INFO", validation_alias=_either("LOG_LEVEL"))
     # Unset means console on a laptop and JSON on a deployment.
     log_format: LogFormat | None = Field(
@@ -148,6 +164,17 @@ class Settings(BaseSettings):
         if self.secure_cookies is not None:
             return self.secure_cookies
         return bool(self.client_dir)
+
+    @property
+    def proxy_is_trusted(self) -> bool:
+        if self.trust_proxy is not None:
+            return self.trust_proxy
+        return bool(self.client_dir)
+
+    @property
+    def mcp_is_open(self) -> bool:
+        """Whether /api/mcp answers a caller without a token."""
+        return self.mcp_anonymous_rate_limit > 0
 
     @property
     def logs_as_json(self) -> bool:
