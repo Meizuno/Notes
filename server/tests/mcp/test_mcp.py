@@ -771,6 +771,58 @@ class TestWithoutAToken:
         assert _calls(client, "anonymous", tool="list_notes", outcome="busy") == 1
 
 
+@pytest.mark.usefixtures("pool")
+class TestOneConnectionPerCall:
+    """A call holds one of the pool's ten connections, its tool's, and none
+    while it waits — through the usual providers it held two, and ten calls
+    at once deadlocked the pool until its timeout turned them into 503s."""
+
+    @staticmethod
+    def _slow_tool(client: Any, monkeypatch: Any) -> list[int]:
+        """The tool waits a little, like a query, and notes how many of the
+        app's connections are in use while it does."""
+        app_pool = cast(Any, client._transport).app.state.pool
+        in_use: list[int] = []
+
+        async def slow(*_: Any, **__: Any) -> Any:
+            in_use.append(app_pool.get_size() - app_pool.get_idle_size())
+            await asyncio.sleep(0.2)
+            return {"items": []}
+
+        monkeypatch.setattr("notes.mcp.server.call_tool", slow)
+        return in_use
+
+    async def test_more_calls_than_the_pool_has_connections(
+        self, client, monkeypatch
+    ):
+        await sign_in(client, "dev@example.com")
+        in_use = self._slow_tool(client, monkeypatch)
+        call = {"name": "list_notes", "arguments": {}}
+        started = asyncio.get_running_loop().time()
+        results = await asyncio.gather(
+            *(_rpc(client, "tools/call", call) for _ in range(12))
+        )
+        elapsed = asyncio.get_running_loop().time() - started
+
+        assert all(not result.get("isError", False) for result in results)
+        # Ten at a time, then two: well inside the pool's five-second wait.
+        assert elapsed < 2
+        assert max(in_use) <= 10
+
+    async def test_anonymous_calls_hold_no_more_than_their_slots(
+        self, make_client, monkeypatch
+    ):
+        client = await make_client(NOTES_MCP_ANONYMOUS_CONCURRENCY="2")
+        in_use = self._slow_tool(client, monkeypatch)
+        call = {"name": "list_notes", "arguments": {}}
+        results = await asyncio.gather(
+            *(_rpc(client, "tools/call", call) for _ in range(6))
+        )
+
+        assert all(not result.get("isError", False) for result in results)
+        assert max(in_use) <= 2
+
+
 class TestTheWritingGuide:
     """What a model is told about writing a note: read out whole, and in step
     with what the app draws."""

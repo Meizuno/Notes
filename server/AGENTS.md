@@ -250,8 +250,10 @@ The app's own, ported from Forma's `auth/`, Google only:
 
 The gate has three dependencies: `get_viewer` (public reads), `get_user_id`
 (401 without a session), `get_caller` (an API token or a session — MCP and the
-prompts only). `get_principal_or_anonymous` is `get_caller`'s door for
-/api/mcp, which also answers a caller who presents nothing: None, anonymous.
+prompts only). /api/mcp has its own, `get_mcp_caller` (mcp/api/endpoint.py):
+the same door, which also answers a caller who presents nothing (None,
+anonymous), on a connection it borrows and gives back before the call is
+answered — see "MCP and the pool" below.
 Only for nothing presented — a token that is not valid, or a session that has
 ended, is 401, so a revoked token never quietly turns into a stranger. The note writes take `get_viewer` and call `signed_in()` in the
 route so the body is validated before the session, as the Nuxt handlers did.
@@ -303,6 +305,14 @@ route so the body is validated before the session, as the Nuxt handlers did.
   and their tool calls take turns for `NOTES_MCP_ANONYMOUS_CONCURRENCY` of
   the pool's connections, answering "busy" after ten seconds' wait. The tool
   metric's `caller` label is `user` or `anonymous`.
+- **MCP and the pool: one connection per call.** An MCP call is answered
+  while its response is being sent, and a `yield` dependency gives its
+  connection back only after that. So /api/mcp takes nothing from
+  `Depends(get_connection)`: `get_mcp_caller` borrows a connection to see who
+  is calling and returns it, and the tool takes its own (`vault_opener`).
+  Through the usual providers a call held two, and ten calls at once
+  deadlocked the pool of ten until its timeout. A test holds it
+  (`TestOneConnectionPerCall`).
 
 ### Backlinks
 
