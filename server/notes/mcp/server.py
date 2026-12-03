@@ -11,9 +11,16 @@ left on the request's state, which the SDK hands each handler as
 `ctx.request`.
 
 Each call is timed, from the call to its result, and handed to `observe`
-with the tool and how it ended — the Apps dashboard's "MCP tools" row.
+with the tool, how it ended and who made it — the Apps dashboard's "MCP
+tools" row.
+
+A caller without a token is anonymous: the endpoint leaves None for the
+user, the tool list is the reading tools only, and their calls take turns
+for a few of the pool's connections (`anonymous_slots`), so they can slow
+each other down but never the people signed in.
 """
 
+import asyncio
 import time
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
@@ -25,25 +32,40 @@ from mcp.server.context import ServerRequestContext
 from mcp.server.lowlevel.server import Server
 
 from notes.mcp.guide import INSTRUCTIONS
-from notes.mcp.tools import TOOL_SPECS, ToolCallRefused, VaultTools, call_tool
+from notes.mcp.tools import (
+    TOOL_SPECS,
+    ToolCallRefused,
+    VaultTools,
+    call_tool,
+    tools_for,
+)
 from notes.shared.adapters import get_logger
 from notes.shared.exceptions import NotesError
 
 SERVER_NAME: Final = "notes"
 SERVER_VERSION: Final = "1.0.0"
 
-# Where the endpoint leaves the caller's user id on the request's state, and
-# the name of the API token it came with (None for a session).
+# Where the endpoint leaves the caller's user id on the request's state
+# (None for anonymous), and the name of the API token it came with (None for a
+# session, or for anonymous).
 USER_KEY: Final = "notes_mcp_user"
 TOKEN_KEY: Final = "notes_mcp_token"  # noqa: S105 - a state key, not a secret
 
 OpenVault = Callable[[], AbstractAsyncContextManager[VaultTools]]
 
-# (tool, outcome, seconds). Outcome: "ok"; "refused", an error result the
-# caller can act on (an unknown tool, arguments that do not fit, a rule the
-# use case enforces); "failed", the tool crashed and the caller got
-# "Internal error".
-ObserveTool = Callable[[str, str, float], None]
+# (tool, outcome, caller, seconds). Outcome: "ok"; "refused", an error result
+# the caller can act on (an unknown tool, arguments that do not fit, a rule
+# the use case enforces); "busy", an anonymous call that found no free slot in
+# time; "failed", the tool crashed and the caller got "Internal error".
+# Caller: "user" (a token or a session) or "anonymous".
+ObserveTool = Callable[[str, str, str, float], None]
+
+# How long an anonymous call waits for a slot before it is told to come back.
+ANONYMOUS_WAIT_SECONDS: Final = 10.0
+BUSY: Final = (
+    "The server is busy with other calls made without a token; try again in a "
+    "moment, or use an API token."
+)
 
 # What a call is labelled with. The name is the client's to choose, and a
 # label is kept for the whole retention: a name that is none of these is one
@@ -72,14 +94,19 @@ def _token_of(ctx: ServerRequestContext[Any, Any]) -> str | None:
     return token if isinstance(token, str) else None
 
 
-def build_server(open_vault: OpenVault, observe: ObserveTool) -> Server[Any]:
+def build_server(
+    open_vault: OpenVault, observe: ObserveTool, *, anonymous_slots: int = 2
+) -> Server[Any]:
     """The server, with the tools reaching the vault through `open_vault` —
     a connection and the use cases over it, for the length of one call —
-    and every call's time handed to `observe`."""
+    and every call's time handed to `observe`. Anonymous calls run at most
+    `anonymous_slots` at a time."""
     logger = get_logger()
+    # Built with the server, in the lifespan's event loop; one for the app.
+    anonymous_turns = asyncio.Semaphore(anonymous_slots)
 
     async def list_tools(
-        _ctx: ServerRequestContext[Any, Any],
+        ctx: ServerRequestContext[Any, Any],
         _params: types.PaginatedRequestParams | None,
     ) -> types.ListToolsResult:
         return types.ListToolsResult(
@@ -89,12 +116,26 @@ def build_server(open_vault: OpenVault, observe: ObserveTool) -> Server[Any]:
                     description=spec.description,
                     input_schema=spec.input_schema,
                 )
-                for spec in TOOL_SPECS
+                for spec in tools_for(_user_of(ctx))
             ]
         )
 
+    async def answer_in_turn(
+        params: types.CallToolRequestParams,
+    ) -> tuple[types.CallToolResult, str]:
+        """An anonymous call, once a slot is free — or "busy", having waited."""
+        try:
+            async with asyncio.timeout(ANONYMOUS_WAIT_SECONDS):
+                await anonymous_turns.acquire()
+        except TimeoutError:
+            return _text(BUSY, error=True), "busy"
+        try:
+            return await answer(None, None, params)
+        finally:
+            anonymous_turns.release()
+
     async def answer(
-        user_id: str, token: str | None, params: types.CallToolRequestParams
+        user_id: str | None, token: str | None, params: types.CallToolRequestParams
     ) -> tuple[types.CallToolResult, str]:
         try:
             async with open_vault() as vault:
@@ -119,12 +160,14 @@ def build_server(open_vault: OpenVault, observe: ObserveTool) -> Server[Any]:
         ctx: ServerRequestContext[Any, Any], params: types.CallToolRequestParams
     ) -> types.CallToolResult:
         user_id = _user_of(ctx)
-        if user_id is None:  # pragma: no cover - the endpoint always sets it
-            return _text("Unauthorized", error=True)
         started = time.perf_counter()
-        result, outcome = await answer(user_id, _token_of(ctx), params)
+        if user_id is None:
+            result, outcome = await answer_in_turn(params)
+        else:
+            result, outcome = await answer(user_id, _token_of(ctx), params)
         tool = params.name if params.name in TOOL_NAMES else "unknown"
-        observe(tool, outcome, time.perf_counter() - started)
+        caller = "anonymous" if user_id is None else "user"
+        observe(tool, outcome, caller, time.perf_counter() - started)
         return result
 
     return Server(

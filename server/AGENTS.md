@@ -250,7 +250,10 @@ The app's own, ported from Forma's `auth/`, Google only:
 
 The gate has three dependencies: `get_viewer` (public reads), `get_user_id`
 (401 without a session), `get_caller` (an API token or a session — MCP and the
-prompts only). The note writes take `get_viewer` and call `signed_in()` in the
+prompts only). `get_principal_or_anonymous` is `get_caller`'s door for
+/api/mcp, which also answers a caller who presents nothing: None, anonymous.
+Only for nothing presented — a token that is not valid, or a session that has
+ended, is 401, so a revoked token never quietly turns into a stranger. The note writes take `get_viewer` and call `signed_in()` in the
 route so the body is validated before the session, as the Nuxt handlers did.
 
 ---
@@ -291,6 +294,15 @@ route so the body is validated before the session, as the Nuxt handlers did.
   `[^label]:` (`models.readable`).
 - Slugs are fixed at creation and come from `vault/slugs.py`, which must keep
   giving `tests/vault/slug_cases.json`'s answers.
+- **MCP without a token** (anonymous, `user_id` None): `tools/list` and
+  `tools/call` offer only `ANONYMOUS_TOOLS` (mcp/tools.py) — the reading
+  tools, through the same use cases, so the visibility rule makes it PUBLIC
+  only; a write is refused as needing a token. The endpoint counts each
+  anonymous request against its address (`shared/api/ratelimit.py`,
+  `TokenBucketLimiter` on `app.state.mcp_limiter`; 429 with Retry-After),
+  and their tool calls take turns for `NOTES_MCP_ANONYMOUS_CONCURRENCY` of
+  the pool's connections, answering "busy" after ten seconds' wait. The tool
+  metric's `caller` label is `user` or `anonymous`.
 
 ### Backlinks
 

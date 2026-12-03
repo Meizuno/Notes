@@ -10,6 +10,8 @@ Three dependencies, for three kinds of route:
   personal API token as `Authorization: Bearer`; a session works there too.
   `get_principal` is the same door, and says which token it was: MCP's
   writes are attributed to it in a note's history.
+  `get_principal_or_anonymous` is that door for /api/mcp, which also answers
+  a caller who presents nothing at all — as anonymous, PUBLIC only.
 
 A session is the access JWT — from `Authorization: Bearer` or the
 `notes_access` cookie — and, when that has lapsed, the `notes_refresh` cookie,
@@ -144,6 +146,36 @@ async def get_principal(
             raise Unauthorized("that API token's owner is not allowed here")
         return Principal(user_id, token=name)
     return Principal(await get_user_id(request, access_tokens, rotate))
+
+
+def presents_credentials(request: Request) -> bool:
+    """Whether the request came with anything that claims to be somebody: an
+    `Authorization: Bearer`, or a session cookie."""
+    return (
+        bearer(request) is not None
+        or bool(request.cookies.get(ACCESS_COOKIE))
+        or bool(request.cookies.get(REFRESH_COOKIE))
+    )
+
+
+async def get_principal_or_anonymous(
+    request: Request,
+    access_tokens: AccessTokens = Depends(get_access_tokens),
+    rotate: RotateSessionUseCase = Depends(get_rotate_session_use_case),
+    api_tokens: ApiTokenResolver = Depends(get_api_token_resolver),
+    allowed: AllowList = Depends(get_allow_list),
+) -> Principal | None:
+    """`get_principal`, or None for a caller who presented nothing — /api/mcp,
+    which reads the PUBLIC notes to anybody.
+
+    Only for nothing presented: a token that is not valid any more, or a
+    session that has ended, is still 401. Answered as nobody instead, a
+    client whose token was revoked would go on working, quietly, with every
+    note it used to read gone from its results.
+    """
+    if not presents_credentials(request):
+        return None
+    return await get_principal(request, access_tokens, rotate, api_tokens, allowed)
 
 
 async def get_caller(principal: Principal = Depends(get_principal)) -> str:

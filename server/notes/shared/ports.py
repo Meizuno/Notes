@@ -27,3 +27,14 @@ class RandomTokens(Protocol):
     """
 
     def token(self) -> str: ...
+
+
+class RateLimiter(Protocol):
+    """At most a burst of requests per key in a window.
+
+    Says whether the caller may go on and, when they may not, how long until
+    they may — never zero, so somebody told to wait is never told to wait for
+    no time.
+    """
+
+    def allow(self, key: str) -> tuple[bool, float]: ...

@@ -8,13 +8,18 @@ from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from starlette.responses import Response
 from starlette.types import Receive, Scope, Send
 
-from notes.auth.api.security import get_principal
+from notes.auth.api.security import get_principal_or_anonymous
+from notes.auth.exceptions import Unauthorized
 from notes.auth.models import Principal
 from notes.mcp.server import TOKEN_KEY, USER_KEY, OpenVault, build_server
 from notes.mcp.tools import VaultTools
+from notes.shared.api.dependencies import get_settings
 from notes.shared.api.metrics import Metrics
 from notes.shared.api.middleware import MAX_BODY
+from notes.shared.api.ratelimit import TooManyRequests, client_ip
+from notes.shared.config import Settings
 from notes.shared.database import borrowed
+from notes.shared.ports import RateLimiter
 from notes.vault.repositories import SqlNoteRepository
 from notes.vault.use_cases.create_note import CreateNoteUseCase
 from notes.vault.use_cases.delete_note import DeleteNoteUseCase
@@ -63,17 +68,20 @@ def vault_opener(pool: asyncpg.Pool) -> OpenVault:
 
 
 def session_manager(
-    pool: asyncpg.Pool, metrics: Metrics
+    pool: asyncpg.Pool, metrics: Metrics, *, anonymous_slots: int = 2
 ) -> StreamableHTTPSessionManager:
     """One per app, run for the app's lifetime (see main.lifespan).
 
     Stateless — a fresh transport per request, no session ids — and answering
     with an event stream, as the Node transport did by default. The body limit
     matches the rest of the API's: a note created through MCP can carry its
-    images inline too. Every tool call is timed into `metrics`.
+    images inline too. Every tool call is timed into `metrics`; anonymous
+    calls run `anonymous_slots` at a time.
     """
     return StreamableHTTPSessionManager(
-        app=build_server(vault_opener(pool), metrics.observe_tool),
+        app=build_server(
+            vault_opener(pool), metrics.observe_tool, anonymous_slots=anonymous_slots
+        ),
         stateless=True,
         json_response=False,
         max_request_body_size=MAX_BODY,
@@ -89,7 +97,7 @@ class _HandedToMcp(Response):
     """
 
     def __init__(
-        self, manager: StreamableHTTPSessionManager, principal: Principal
+        self, manager: StreamableHTTPSessionManager, principal: Principal | None
     ) -> None:
         super().__init__()
         self._manager = manager
@@ -97,21 +105,45 @@ class _HandedToMcp(Response):
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         state = scope.setdefault("state", {})
-        state[USER_KEY] = self._principal.user_id
-        state[TOKEN_KEY] = self._principal.token
+        state[USER_KEY] = None if self._principal is None else self._principal.user_id
+        state[TOKEN_KEY] = None if self._principal is None else self._principal.token
         await self._manager.handle_request(scope, receive, send)
+
+
+def admit_anonymous(request: Request, settings: Settings) -> None:
+    """Lets a caller without a token in, or says why not: MCP closed to them
+    (401, as before there was anonymous), or this address's allowance spent
+    (429, with when to come back) — before the SDK reads a byte."""
+    if not settings.mcp_is_open:
+        raise Unauthorized()
+    limiter = cast(RateLimiter, request.app.state.mcp_limiter)
+    allowed, retry_after = limiter.allow(
+        client_ip(request, trust_proxy=settings.proxy_is_trusted)
+    )
+    if not allowed:
+        raise TooManyRequests(
+            "too many requests without a token — wait a moment, or use an API token",
+            retry_after,
+        )
 
 
 @router.api_route("/mcp", methods=["GET", "POST", "DELETE"], include_in_schema=False)
 async def mcp(
-    request: Request, principal: Principal = Depends(get_principal)
+    request: Request,
+    principal: Principal | None = Depends(get_principal_or_anonymous),
+    settings: Settings = Depends(get_settings),
 ) -> Response:
     """MCP over Streamable HTTP, for ai-chat and any other MCP client.
 
     `Authorization: Bearer <api token>` (or a session) — every tool runs as
     that user, never as a caller-asserted id, and every change it makes is
-    attributed in the note's history to that token, by name. 401 without
-    one, before the SDK sees anything.
+    attributed in the note's history to that token, by name. A token that
+    is not valid is 401, before the SDK sees anything.
+
+    Without any: anonymous, the PUBLIC notes and the reading tools only,
+    counted per address (NOTES_MCP_ANONYMOUS_RATE_LIMIT; 0 closes it).
     """
+    if principal is None:
+        admit_anonymous(request, settings)
     manager = cast(StreamableHTTPSessionManager, request.app.state.mcp)
     return _HandedToMcp(manager, principal)
